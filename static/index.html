@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 审讯室 v2.0 · 战术心理博弈终端</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- 顶部控制栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🕵️</span>
+        <div class="brand-text">
+          <h1>AI 审讯室 <span class="ver-pill">v2.0</span></h1>
+          <span class="brand-sub">TACTICAL INTERROGATION · 证物打脸 × 红白脸博弈</span>
+        </div>
+      </div>
+
+      <div class="mode-group" role="group" aria-label="AI 运行模式">
+        <button class="mode-pill active" data-mode="demo" title="内置战术+证物博弈剧本，断网也能玩">🎮 离线演示</button>
+        <button class="mode-pill" data-mode="bridge" title="复用本机 Edge 已登录的网页端 Gemini">🟢 Edge 免 Key</button>
+        <button class="mode-pill" data-mode="api" title="连接 DeepSeek / 硅基流动 / Gemini API">⚡ API 极速</button>
+      </div>
+
+      <div id="modeBadge" class="mode-badge demo">演示剧本（非真 AI）</div>
+
+      <div class="topbar-actions">
+        <select id="caseSelect" class="case-select" aria-label="选择案件"></select>
+        <button id="btnApiSettings" class="icon-btn" title="配置自定义 API Key">⚙️ API</button>
+        <button id="btnSound" class="icon-btn" title="开关合成音效">🔊 音效开</button>
+        <button id="btnRestart" class="icon-btn accent" title="重新开始当前案件">🔄 重开</button>
+      </div>
+    </header>
+
+    <!-- 三栏一屏工作台 -->
+    <main class="workspace">
+      <!-- 左栏：聚光灯动态神态 + 心电图 + 双进度条 + 侧写提示 -->
+      <aside class="monitor-panel">
+        <section class="card portrait-card" id="portraitCard">
+          <div class="portrait-stage" id="portraitStage">
+            <div class="siren-light left"></div>
+            <div class="siren-light right"></div>
+            <div id="portraitSvgBox" class="portrait-svg-box"></div>
+            <span id="emotionChip" class="emotion-chip calm">神态：从容嘴硬</span>
+            <div class="turn-overlay">
+              <span>剩余</span>
+              <strong id="turnCounter">6/6</strong>
+            </div>
+          </div>
+          <div class="suspect-info-row">
+            <div class="suspect-name-wrap">
+              <h2 id="suspectName">阿杰</h2>
+              <span id="suspectDifficulty" class="diff-tag">★☆☆</span>
+            </div>
+            <span id="suspectRole" class="suspect-role">后端实习生</span>
+          </div>
+          <p id="caseBrief" class="case-brief">正在载入案件档案...</p>
+        </section>
+
+        <section class="card ecg-card" id="ecgCard">
+          <div class="card-head">
+            <span class="card-title">❤️ 实时测谎心电监测</span>
+            <span id="stressTag" class="stress-tag calm">相对镇定</span>
+          </div>
+          <div class="ecg-display">
+            <canvas id="ecgCanvas" width="290" height="78"></canvas>
+            <div class="bpm-overlay">
+              <span id="bpmValue" class="bpm-num">76</span>
+              <span class="bpm-unit">BPM</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card meters-card">
+          <div class="meter-block">
+            <div class="card-head tight">
+              <span class="card-title">🧠 心理破防度（满100%招供）</span>
+              <strong id="breakdownPercent" class="meter-val cyan">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="breakdownFill" class="progress-fill breakdown" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="meter-block">
+            <div class="card-head tight">
+              <span class="card-title">⚖️ 压力警戒槽（满100%喊律师）</span>
+              <strong id="pressurePercent" class="meter-val purple">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="pressureFill" class="progress-fill pressure" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="clues-area">
+            <span class="clues-label">已抓破绽：</span>
+            <div id="cluesList" class="clues-list">
+              <span class="clue-empty">暂未戳中核心漏洞</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card tip-card">
+          <div class="card-head tight">
+            <span class="card-title">👁️ 观察员侧写提示</span>
+          </div>
+          <p id="observerTip" class="observer-tip">先听清开场白，在右侧挑一件真证物配合战术出击。</p>
+          <div id="bridgeNotice" class="bridge-notice hidden"></div>
+        </section>
+      </aside>
+
+      <!-- 中栏：戏剧横幅 + 审讯对话流 + 红白脸战术栏 + 输入区 -->
+      <section class="desk-panel">
+        <div id="flashBanner" class="flash-banner hidden"></div>
+
+        <div id="transcriptFeed" class="transcript-feed"></div>
+
+        <div id="errorBanner" class="error-banner hidden"></div>
+
+        <!-- 战术动作 & 窃听耳机栏 -->
+        <div class="tactics-bar">
+          <button type="button" class="tactic-btn active" data-tactic="normal" title="稳扎稳打提问">
+            💬 常规盘问
+          </button>
+          <button type="button" class="tactic-btn" data-tactic="slam_table" title="心率≥115或配真证物时伤害×1.35；镇定时反噬并涨压力！">
+            🔨 猛拍桌子 <span class="use-count" id="useSlam">2</span>
+          </button>
+          <button type="button" class="tactic-btn" data-tactic="offer_coffee" title="降低压力25%，套出下一件关键证物线索">
+            ☕ 递热咖啡 <span class="use-count" id="useCoffee">2</span>
+          </button>
+          <button type="button" class="tactic-btn" data-tactic="fake_confession" title="心率≥132或破防≥50时暴击+32%；冷静时穿帮重伤！">
+            📄 伪造认罪书 <span class="use-count" id="useBluff">1</span>
+          </button>
+          <button type="button" class="wiretap-btn" id="btnWiretap" title="独立道具：本轮当场偷看嫌疑人真实内心 OS！">
+            🎧 窃听耳机 <span class="use-count" id="useWiretap">1</span>
+          </button>
+        </div>
+
+        <div id="attachBar" class="attach-bar hidden"></div>
+
+        <div class="quick-bar">
+          <span class="quick-label">💡 快捷话术：</span>
+          <div id="quickChips" class="quick-chips"></div>
+        </div>
+
+        <form id="askForm" class="input-bar" autocomplete="off">
+          <input
+            id="questionInput"
+            type="text"
+            maxlength="240"
+            placeholder="输入盘问、诈供词，或直接选中战术/证物后点击发问……（回车发送）"
+          />
+          <button id="btnSend" type="submit" class="primary-btn">审讯发问</button>
+          <button id="btnReveal" type="button" class="ghost-btn" title="放弃本局直接揭秘全部真相">提前揭秘</button>
+        </form>
+      </section>
+
+      <!-- 右栏：桌上证物袋（3真证 + 2干扰伪证） -->
+      <aside class="evidence-panel">
+        <div class="evidence-head">
+          <div>
+            <h2>🗂️ 现场证物袋</h2>
+            <p class="evidence-sub">点击选中随提问拍出（混有干扰伪证！）</p>
+          </div>
+          <span id="evidenceCounter" class="evidence-counter">0 / 3</span>
+        </div>
+        <div id="evidenceList" class="evidence-list"></div>
+        <div class="evidence-legend">
+          <span>💡 拍中真证暴击降压</span>
+          <span>⚠️ 拍错伪证反噬涨压</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 结案揭秘 & S~C 评级战报弹窗 -->
+  <div id="revealModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box reveal-box">
+      <div class="modal-header">
+        <h2 id="revealTitle">🎯 心理防线崩溃 · 审讯成功</h2>
+        <button id="btnCloseReveal" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rank-hero">
+          <div id="rankGrade" class="rank-grade rank-s">S</div>
+          <div class="rank-meta">
+            <div id="rankTitle" class="rank-title">王牌心理神探</div>
+            <div id="rankDesc" class="rank-desc">零失误精准拍证，嫌疑人当场崩溃。</div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-box"><span>轮次</span><strong id="statTurns">3/6</strong></div>
+            <div class="stat-box"><span>真证命中</span><strong id="statEv">2/2</strong></div>
+            <div class="stat-box"><span>遭反击</span><strong id="statBackfire">0</strong></div>
+            <div class="stat-box"><span>峰值心率</span><strong id="statPeakHr">174</strong></div>
+          </div>
+        </div>
+
+        <div class="truth-box">
+          <div class="truth-label">📂 完整案情真相（已标出真证物）</div>
+          <p id="revealTruth"></p>
+          <div id="revealKeyEvs" class="reveal-key-evs"></div>
+        </div>
+
+        <div class="os-timeline-title">🔓 逐轮揭秘：表面台词 vs 真实内心 OS</div>
+        <div id="revealTimeline" class="reveal-timeline"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCopyReport" type="button" class="ghost-btn">📋 复制结案战报</button>
+        <button id="btnNextCase" type="button" class="primary-btn">审讯下一案</button>
+        <button id="btnReplayCase" type="button" class="ghost-btn">再审一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- API 设置弹窗 -->
+  <div id="apiModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box settings-box">
+      <div class="modal-header">
+        <h2>⚙️ 自定义 API 设置</h2>
+        <button id="btnCloseApi" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="preset-row">
+          <span>快捷填充：</span>
+          <button type="button" class="chip-btn" data-preset="deepseek">DeepSeek</button>
+          <button type="button" class="chip-btn" data-preset="siliconflow">硅基流动</button>
+          <button type="button" class="chip-btn" data-preset="gemini">Gemini 原生</button>
+        </div>
+        <label class="field">
+          <span>接口类型</span>
+          <select id="apiProvider">
+            <option value="openai_compat">OpenAI 兼容接口（DeepSeek / 硅基流动 / OpenAI 等）</option>
+            <option value="gemini">Google Gemini 原生 API</option>
+          </select>
+        </label>
+        <label class="field" id="baseUrlField">
+          <span>Base URL</span>
+          <input id="apiBaseUrl" type="text" placeholder="例如 https://api.deepseek.com/v1" />
+        </label>
+        <label class="field">
+          <span>模型名称</span>
+          <input id="apiModel" type="text" placeholder="例如 deepseek-chat 或 gemini-2.5-flash" />
+        </label>
+        <label class="field">
+          <span>API Key</span>
+          <input id="apiKey" type="password" placeholder="粘贴你的 API Key" />
+        </label>
+        <p class="privacy-note">🔒 隐私红线：密钥仅保存在你本机浏览器的 localStorage，绝不写入项目代码、文档或日志。</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnClearApiKey" type="button" class="danger-btn">清空密钥</button>
+        <button id="btnSaveApi" type="button" class="primary-btn">保存并启用 API 模式</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自定义嫌疑人弹窗 -->
+  <div id="customModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box settings-box">
+      <div class="modal-header">
+        <h2>✨ 创建自定义嫌疑人</h2>
+        <button id="btnCloseCustom" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>嫌疑人名字</span>
+          <input id="customName" type="text" placeholder="例如：老王" />
+        </label>
+        <label class="field">
+          <span>身份人设</span>
+          <input id="customRole" type="text" placeholder="例如：偷吃办公室蛋糕的行政主管" />
+        </label>
+        <label class="field">
+          <span>表面案情 / 不在场证明</span>
+          <textarea id="customBrief" rows="2" placeholder="他嘴硬怎么解释自己的清白？"></textarea>
+        </label>
+        <label class="field">
+          <span>隐藏真相与致命弱点（越具体，真 AI 演技越炸裂）</span>
+          <textarea id="customTruth" rows="3" placeholder="例如：其实中午偷偷吃光了草莓蛋糕，嘴角沾了奶油，还把盒子塞进了碎纸机后面。"></textarea>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelCustom" type="button" class="ghost-btn">取消</button>
+        <button id="btnCreateCustom" type="button" class="primary-btn">创建并开始审讯</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
