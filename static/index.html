@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI 审讯室 v2.0 · 战术心理博弈终端</title>
+  <title>AI 审讯室 v3.0 · 战术心理博弈终端</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
       <div class="brand">
         <span class="brand-icon">🕵️</span>
         <div class="brand-text">
-          <h1>AI 审讯室 <span class="ver-pill">v2.0</span></h1>
+          <h1>AI 审讯室 <span class="ver-pill">v3.0</span></h1>
           <span class="brand-sub">TACTICAL INTERROGATION · 证物打脸 × 红白脸博弈</span>
         </div>
       </div>
@@ -27,7 +27,9 @@
       <div id="modeBadge" class="mode-badge demo">演示剧本（非真 AI）</div>
 
       <div class="topbar-actions">
+        <span id="progressBadge" class="progress-badge" title="已攻破的内置案件数">🏆 0/4</span>
         <select id="caseSelect" class="case-select" aria-label="选择案件"></select>
+        <button id="btnHelp" class="icon-btn" title="查看玩法与快捷键">📖 玩法</button>
         <button id="btnApiSettings" class="icon-btn" title="配置自定义 API Key">⚙️ API</button>
         <button id="btnSound" class="icon-btn" title="开关合成音效">🔊 音效开</button>
         <button id="btnRestart" class="icon-btn accent" title="重新开始当前案件">🔄 重开</button>
@@ -246,9 +248,11 @@
           <input id="apiKey" type="password" placeholder="粘贴你的 API Key" />
         </label>
         <p class="privacy-note">🔒 隐私红线：密钥仅保存在你本机浏览器的 localStorage，绝不写入项目代码、文档或日志。</p>
+        <div id="apiTestResult" class="api-test-result hidden"></div>
       </div>
       <div class="modal-footer">
         <button id="btnClearApiKey" type="button" class="danger-btn">清空密钥</button>
+        <button id="btnTestApi" type="button" class="ghost-btn">🔌 测试连接</button>
         <button id="btnSaveApi" type="button" class="primary-btn">保存并启用 API 模式</button>
       </div>
     </div>
@@ -282,6 +286,28 @@
       <div class="modal-footer">
         <button id="btnCancelCustom" type="button" class="ghost-btn">取消</button>
         <button id="btnCreateCustom" type="button" class="primary-btn">创建并开始审讯</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 玩法指南弹窗 -->
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box settings-box">
+      <div class="modal-header">
+        <h2>📖 审讯室 v3.0 玩法与快捷键</h2>
+        <button id="btnCloseHelp" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <ul class="help-list">
+          <li><strong>🗂️ 拍证打脸：</strong>右侧 5 件证物混有 2 件干扰伪证。拍中真证暴击降压，拍错伪证会被嘲讽回血并暴涨压力警戒。</li>
+          <li><strong>🃏 红白脸战术：</strong>心率 ≥ 115 或配真证时<strong>猛拍桌子</strong>伤害 ×1.35；<strong>递热咖啡</strong>立降 25% 压力并套出真证线索；<strong>伪造认罪书</strong>适合心率 ≥ 132 / 破防 ≥ 50 时一击必杀。</li>
+          <li><strong>🎧 窃听耳机：</strong>每局 1 次，挂载后本轮当场偷看嫌疑人隐藏的真实内心 OS。</li>
+          <li><strong>⚖️ 呼叫律师：</strong>盲目拍桌、拍错伪证或敷衍短提问会推高警戒槽，顶满 100% 嫌犯直接喊律师强制终止（F 级）。</li>
+          <li><strong>⌨️ 快捷键：</strong><code>Alt+1</code> 常规 / <code>Alt+2</code> 拍桌 / <code>Alt+3</code> 咖啡 / <code>Alt+4</code> 诈供 / <code>Alt+W</code> 窃听 / <code>Esc</code> 关闭弹窗。</li>
+        </ul>
+      </div>
+      <div class="modal-footer">
+        <button id="btnHelpOk" type="button" class="primary-btn">知道了，开始审讯</button>
       </div>
     </div>
   </div>

@@ -1,6 +1,8 @@
 "use strict";
 
 const API_STORAGE_KEY = "ai_interrogation_api_v1";
+const RECORDS_STORAGE_KEY = "ai_interrogation_records_v3";
+const RANK_ORDER = { S: 5, A: 4, B: 3, C: 2, F: 1 };
 const TACTIC_LABELS = {
   normal: "💬 常规盘问",
   slam_table: "🔨 猛拍桌子",
@@ -34,6 +36,7 @@ const state = {
   muted: false,
   bridgeStatus: null,
   lastReportText: "",
+  records: {}, // { case_id: { grade: "S", turns: 3 } }
   stats: { evidenceAttempts: 0, evidenceHits: 0, backfires: 0, peakHr: 76 },
   apiConfig: {
     provider: "openai_compat",
@@ -301,6 +304,43 @@ function loadSavedApiConfig() {
 }
 function saveApiConfigToStorage() {
   try { localStorage.setItem(API_STORAGE_KEY, JSON.stringify(state.apiConfig)); } catch {}
+}
+function loadRecords() {
+  try {
+    const raw = localStorage.getItem(RECORDS_STORAGE_KEY);
+    if (raw) state.records = JSON.parse(raw) || {};
+  } catch { state.records = {}; }
+}
+function saveRecord(caseId, grade, turns) {
+  if (!caseId || caseId === "custom") return;
+  const prev = state.records[caseId];
+  const isBetter = !prev
+    || (RANK_ORDER[grade] || 0) > (RANK_ORDER[prev.grade] || 0)
+    || ((RANK_ORDER[grade] || 0) === (RANK_ORDER[prev.grade] || 0) && turns < prev.turns);
+  if (isBetter) {
+    state.records[caseId] = { grade, turns };
+    try { localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(state.records)); } catch {}
+  }
+  updateProgressUI();
+}
+function updateProgressUI() {
+  const badge = $("progressBadge");
+  if (!badge) return;
+  const cleared = state.cases.filter((c) => {
+    const rec = state.records[c.id];
+    return rec && ["S", "A", "B"].includes(rec.grade);
+  }).length;
+  badge.textContent = `🏆 ${cleared}/${state.cases.length || 4}`;
+  const select = $("caseSelect");
+  if (select && state.cases.length > 0) {
+    Array.from(select.options).forEach((opt) => {
+      const c = state.cases.find((x) => x.id === opt.value);
+      if (c) {
+        const rec = state.records[c.id];
+        opt.textContent = rec ? `[${rec.grade}] ${c.title}` : c.title;
+      }
+    });
+  }
 }
 
 function getCurrentCase() {
@@ -649,6 +689,9 @@ function openRevealModal(truthText, keyEvIds = []) {
   $("revealTitle").textContent = titleMap[state.outcome] || "结案复盘";
 
   const [grade, cls, rTitle, rDesc] = computeRank();
+  if (state.outcome !== "manual") {
+    saveRecord(state.currentCaseId, grade, state.turn);
+  }
   const gEl = $("rankGrade");
   gEl.textContent = grade;
   gEl.className = `rank-grade ${cls}`;
@@ -690,13 +733,18 @@ function openRevealModal(truthText, keyEvIds = []) {
     });
   }
 
-  state.lastReportText = [
-    `🕵️《AI 审讯室 v2.0》结案战报`,
+  const peakEntry = state.history.reduce((best, h) => (!best || h.heart_rate > best.heart_rate ? h : best), null);
+  const reportLines = [
+    `🕵️《AI 审讯室 v3.0》结案战报`,
     `案件：${c?.title || "自定义"}（${c?.suspect_name}）`,
     `结果：${$("revealTitle").textContent}`,
     `评级：${grade} 级 · ${rTitle}`,
     `数据：${state.turn}/${state.maxTurns} 轮 ｜ 真证命中 ${state.stats.evidenceHits}/${state.stats.evidenceAttempts} ｜ 遭反击 ${state.stats.backfires} 次 ｜ 峰值心率 ${state.stats.peakHr} BPM`,
-  ].join("\n");
+  ];
+  if (peakEntry && peakEntry.inner_os) {
+    reportLines.push(`最扎心内心 OS：「${peakEntry.inner_os}」`);
+  }
+  state.lastReportText = reportLines.join("\n");
 
   $("revealModal").classList.remove("hidden");
 }
@@ -762,7 +810,8 @@ function populateCaseSelect() {
   state.cases.forEach((c) => {
     const opt = document.createElement("option");
     opt.value = c.id;
-    opt.textContent = c.title;
+    const rec = state.records[c.id];
+    opt.textContent = rec ? `[${rec.grade}] ${c.title}` : c.title;
     select.appendChild(opt);
   });
   const customOpt = document.createElement("option");
@@ -770,6 +819,7 @@ function populateCaseSelect() {
   customOpt.textContent = "✨ 自定义嫌疑人...";
   select.appendChild(customOpt);
   select.value = state.currentCaseId;
+  updateProgressUI();
 }
 
 async function handleAsk(evt) {
@@ -803,6 +853,15 @@ async function handleAsk(evt) {
   else SoundEngine.playSend();
   input.value = "";
 
+  // Show animated thinking indicator
+  const feedEl = $("transcriptFeed");
+  const typingRow = document.createElement("div");
+  typingRow.className = "msg-row suspect";
+  typingRow.id = "typingIndicator";
+  typingRow.innerHTML = `<div class="typing-bubble"><span>${c?.suspect_name || "嫌疑人"}正在斟酌措辞</span><span class="typing-dots"><span></span><span></span><span></span></span></div>`;
+  feedEl.appendChild(typingRow);
+  feedEl.scrollTop = feedEl.scrollHeight;
+
   const payload = {
     mode: state.mode,
     case_id: state.currentCaseId,
@@ -829,6 +888,8 @@ async function handleAsk(evt) {
     });
     const data = await resp.json();
     if (!data.ok) {
+      const typingEl = $("typingIndicator");
+      if (typingEl) typingEl.remove();
       const feed = $("transcriptFeed");
       if (feed.lastElementChild) feed.removeChild(feed.lastElementChild);
       input.value = rawQuestion;
@@ -917,11 +978,15 @@ async function handleAsk(evt) {
       setTimeout(() => openRevealModal(data.case_truth, data.key_evidence_ids || []), 780);
     }
   } catch {
+    const typingEl = $("typingIndicator");
+    if (typingEl) typingEl.remove();
     const feed = $("transcriptFeed");
     if (feed.lastElementChild) feed.removeChild(feed.lastElementChild);
     input.value = rawQuestion;
     showError("网络请求异常，请确认本地 server.py 服务仍在运行。");
   } finally {
+    const typingEl = $("typingIndicator");
+    if (typingEl) typingEl.remove();
     state.loading = false;
     $("btnSend").disabled = state.ended;
     $("btnSend").textContent = state.ended ? "本局已结案" : "审讯发问";
@@ -1089,6 +1154,72 @@ function bindEvents() {
     updateModeUI();
   });
 
+  $("btnTestApi").addEventListener("click", async () => {
+    const resEl = $("apiTestResult");
+    resEl.className = "api-test-result pending";
+    resEl.textContent = "⏳ 正在测试连接...";
+    try {
+      const resp = await fetch("/api/test-api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          api_config: {
+            provider: $("apiProvider").value,
+            base_url: $("apiBaseUrl").value.trim(),
+            model: $("apiModel").value.trim(),
+            api_key: $("apiKey").value.trim(),
+          },
+        }),
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        resEl.className = "api-test-result ok";
+        resEl.textContent = `✅ ${data.message}`;
+      } else {
+        resEl.className = "api-test-result err";
+        resEl.textContent = `❌ ${data.error || "连接失败"}`;
+      }
+    } catch {
+      resEl.className = "api-test-result err";
+      resEl.textContent = "❌ 无法连接本地后端服务，请确认 server.py 正在运行。";
+    }
+  });
+
+  // 玩法弹窗
+  $("btnHelp").addEventListener("click", () => $("helpModal").classList.remove("hidden"));
+  $("btnCloseHelp").addEventListener("click", () => $("helpModal").classList.add("hidden"));
+  $("btnHelpOk").addEventListener("click", () => $("helpModal").classList.add("hidden"));
+
+  // 点击遮罩层关闭任意弹窗
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) backdrop.classList.add("hidden");
+    });
+  });
+
+  // 全局快捷键
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.add("hidden"));
+      return;
+    }
+    if (!e.altKey || state.loading || state.ended) return;
+    const key = e.key.toLowerCase();
+    const tacticMap = { "1": "normal", "2": "slam_table", "3": "offer_coffee", "4": "fake_confession" };
+    if (tacticMap[key]) {
+      e.preventDefault();
+      const t = tacticMap[key];
+      if (t !== "normal" && state.tacticUses[t] <= 0) return;
+      state.tactic = state.tactic === t && t !== "normal" ? "normal" : t;
+      updateTacticsUI();
+    } else if (key === "w") {
+      e.preventDefault();
+      if (!state.wiretapArmed && state.tacticUses.wiretap <= 0) return;
+      state.wiretapArmed = !state.wiretapArmed;
+      updateTacticsUI();
+    }
+  });
+
   $("btnCloseCustom").addEventListener("click", () => $("customModal").classList.add("hidden"));
   $("btnCancelCustom").addEventListener("click", () => $("customModal").classList.add("hidden"));
   $("btnCreateCustom").addEventListener("click", () => {
@@ -1121,6 +1252,7 @@ function bindEvents() {
 
 window.addEventListener("DOMContentLoaded", () => {
   loadSavedApiConfig();
+  loadRecords();
   ecg.init();
   bindEvents();
   refreshStatus();

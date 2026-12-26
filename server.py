@@ -20,7 +20,7 @@ BRIDGE_HUB_SCRIPT = (
     else (Path.home() / ".gemini" / "antigravity" / "scratch" / "edge-gemini-bridge" / "server" / "bridge_hub.py")
 )
 DEFAULT_MAX_TURNS = 6
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -1468,6 +1468,64 @@ def run_api_turn(
     )
 
 
+def test_api_connection(api_config: dict | None) -> dict:
+    cfg = api_config or {}
+    provider = str(cfg.get("provider", "openai_compat")).strip()
+    api_key = str(cfg.get("api_key", "")).strip()
+    base_url = str(cfg.get("base_url", "")).strip().rstrip("/")
+    model = str(cfg.get("model", "")).strip()
+
+    if not api_key:
+        return {
+            "ok": False,
+            "error": "请先填写 API Key 再测试连接（密钥仅存在你的本机浏览器）。",
+        }
+
+    t0 = time.monotonic()
+    if provider == "gemini":
+        model_name = model or "gemini-2.5-flash"
+        endpoint = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{urllib.parse.quote(model_name, safe='')}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+        )
+        payload = {
+            "contents": [{"parts": [{"text": "请回复ok"}]}],
+            "generationConfig": {"maxOutputTokens": 16, "temperature": 0},
+        }
+        try:
+            code, data = http_json("POST", endpoint, payload=payload, timeout=15.0)
+        except Exception:
+            return {"ok": False, "error": "连接 Gemini API 超时或网络不可达，请检查网络代理后重试。"}
+        ms = int((time.monotonic() - t0) * 1000)
+        if code == 200 and isinstance(data, dict):
+            return {"ok": True, "latency_ms": ms, "message": f"连接成功（耗时 {ms} ms），可以开始真 AI 审讯！"}
+        return {"ok": False, "error": f"Gemini API 测试失败（状态码 {code}），请核对 API Key 与模型名。"}
+
+    if not base_url:
+        base_url = "https://api.deepseek.com/v1"
+    if not model:
+        model = "deepseek-chat"
+    endpoint = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
+    payload = {
+        "model": model,
+        "max_tokens": 16,
+        "temperature": 0,
+        "messages": [{"role": "user", "content": "请回复ok"}],
+    }
+    headers = {"Authorization": f"Bearer {api_key}"}
+    try:
+        code, data = http_json("POST", endpoint, payload=payload, headers=headers, timeout=15.0)
+    except Exception:
+        return {"ok": False, "error": "连接自定义 API 接口超时或地址不可达，请检查 Base URL 与网络。"}
+    ms = int((time.monotonic() - t0) * 1000)
+    if code == 200 and isinstance(data, dict):
+        return {"ok": True, "latency_ms": ms, "message": f"连接成功（耗时 {ms} ms），可以开始真 AI 审讯！"}
+    msg = ""
+    if isinstance(data, dict) and isinstance(data.get("error"), dict):
+        msg = str(data["error"].get("message", ""))[:120]
+    return {"ok": False, "error": f"API 测试失败（状态码 {code}）：{msg or '请检查 API Key、余额或模型名称'}"}
+
+
 def build_public_cases() -> list[dict]:
     """Never expose truth, is_key, or weak_point_id in public API."""
     public = []
@@ -1574,6 +1632,11 @@ class InterrogationHandler(BaseHTTPRequestHandler):
             body = self._read_json()
         except Exception:
             self._send_json(400, {"ok": False, "error": "请求数据格式不正确，请刷新页面后重试。"})
+            return
+
+        if path == "/api/test-api":
+            res = test_api_connection(body.get("api_config"))
+            self._send_json(200 if res.get("ok") else 400, res)
             return
 
         if path == "/api/reveal":
