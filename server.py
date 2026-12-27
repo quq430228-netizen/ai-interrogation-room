@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,7 +22,7 @@ BRIDGE_HUB_SCRIPT = (
     else (Path.home() / ".gemini" / "antigravity" / "scratch" / "edge-gemini-bridge" / "server" / "bridge_hub.py")
 )
 DEFAULT_MAX_TURNS = 6
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -614,9 +616,435 @@ CASES = [
         "confession_reply": "别放了别放了！我认输！！昨晚两点半 SU 崩溃没保存，我心态直接炸了，才拿半截白模丢进 AI 抽卡拼了一张 A1……求你评图前帮我把那根多出来的手指 P 掉，我请你喝一周奶茶！",
         "confession_os": "以后写作业一定先开五分钟自动保存……再也不敢合并图层之后吹牛了。",
     },
+    {
+        "id": "livestream_anchor",
+        "title": "案件 05｜直播间“亏本福利”主播",
+        "suspect_name": "凯哥",
+        "suspect_role": "带货顶流主播",
+        "difficulty": "★★☆",
+        "avatar_emoji": "🎙️",
+        "brief": "昨晚凯哥在直播间捶胸顿足哭喊“倒贴 200 块给家人们上福利，300 单秒空！”。但粉丝收到货后发现平时根本卖不到 100 块。",
+        "opening_line": "老铁别听黑粉带节奏！昨晚那款产品原价 399，我凯哥自掏腰包贴钱压到 129，品牌方老板差点跪地上求我停手！我这是拿命宠粉！",
+        "truth": "直播前两小时，凯哥让后台偷偷把原价 99 元的链接改成了 399 元，再假装“破价 129 贴钱宠粉”；所谓的“品牌方老板哭求别砍价”，其实是运营小王躲在隔壁屋拿对讲机演的双簧；秒空的 300 单全发往同一栋楼的刷单点。",
+        "lawyer_reply": "你这叫商业诋毁懂不懂！拿两张破纸拍桌子诬陷我欺诈消费者？法务团队已经在路上了，我现在就下播——不对，我现在就终止问询！",
+        "lawyer_os": "妈呀刚才差点把小王对讲机频道号说漏了，趁对面乱出牌赶紧喊法务撤！",
+        "quick_prompts": [
+            "昨晚开播前两小时，后台商品原价从 99 改成 399 是谁操作的？",
+            "连麦时所谓“品牌方老板”，为什么声音里串进了一段对讲机电流声？",
+            "昨晚秒空的 300 单快递，为什么全寄去了你们同一栋写字楼？",
+        ],
+        "prompt_persona": (
+            "你扮演带货主播「凯哥」，张口闭口“家人们”“贴钱宠粉”，极擅长演苦情戏。"
+            "真相：开播前两小时偷偷把原价 99 改成 399 再假装“破价 129”，雇运营小王躲隔壁屋拿对讲机假扮品牌方老板哭求别砍价，300 单全发往同栋楼刷单点。"
+            "规则：未破防前疯狂甩锅黑粉和情绪表演；被后台改价日志、对讲机录音、刷单发货单戳中时心率飙升嘴瓢；被干扰物或瞎拍桌时嚣张反呛；破防达 100 彻底崩溃招供；压力达 100 喊法务终止。"
+        ),
+        "evidences": [
+            {
+                "id": "ev_price_log",
+                "title": "后台改价操作日志",
+                "icon": "📉",
+                "desc": "开播前 2 小时，凯哥主账号将商品标价从 99 元上调至 399 元。",
+                "is_key": True,
+                "weak_point_id": "price_hike",
+                "hit_reply": "那、那是运营手滑多按了个 3……不对，是从 99 改到 399！为了显得折扣大……呸！我说漏什么了吗！",
+                "hit_os": "完了完了！电商后台改价审计日志居然能导出来！我刚才是不是把“显得折扣大”说出口了？！",
+                "hit_micro": "喉结剧烈上下滑动，捏着麦克风海绵套的手瞬间捏变形了。",
+                "hit_tip": "原价造假已实锤！再戳“隔壁对讲机”或“刷单发货单”直接打穿！",
+            },
+            {
+                "id": "ev_walkie",
+                "title": "隔壁屋对讲机录音",
+                "icon": "📻",
+                "desc": "直播同时段，隔壁间录到小王掐着嗓子喊：“凯哥我赔不起了！”，结尾伴随对讲机嘟声。",
+                "is_key": True,
+                "weak_point_id": "fake_boss",
+                "hit_reply": "那、那是隔壁装修工人开着我直播外放……等等对讲机嘟嘟声是音响回授！品牌方老板是真的哭了！",
+                "hit_os": "小王那个猪队友！演苦情戏前忘了把对讲机按键音关掉，这波彻底穿帮了！",
+                "hit_micro": "眼神疯狂飘向隔壁墙壁，额头豆大的汗珠顺着鬓角滑落。",
+                "hit_tip": "双簧演戏彻底暴露！配合拍桌或诈供能打出巨额暴击！",
+            },
+            {
+                "id": "ev_shipping",
+                "title": "300 单同楼发货面单",
+                "icon": "📦",
+                "desc": "昨晚“秒空”的 300 笔订单，收货地址全部集中在本园区 C 座 402 室。",
+                "is_key": True,
+                "weak_point_id": "fake_orders",
+                "hit_reply": "C 座 402 那是我们……粉丝自发组织的团购自提点！谁规定同一栋楼不能买 300 单了！",
+                "hit_os": "救命啊刷单窝点地址都给查出来了，连仓库自己签收都圆不回来了！",
+                "hit_micro": "声音明显破音，右手下意识捂住了领夹麦。",
+                "hit_tip": "三条证据链快凑齐了，最后一击让他承认演戏割韭菜！",
+            },
+            {
+                "id": "ev_lozenge",
+                "title": "润喉糖空铁盒",
+                "icon": "🍬",
+                "desc": "主播桌上放着一盒普通薄荷润喉糖，嗓子喊哑了很常见。",
+                "is_key": False,
+                "weak_point_id": None,
+                "trap_reply": "哈哈！主播嘶吼六小时吃盒润喉糖也犯罪啦？警官你这证据找得也太凑数了吧！",
+                "trap_os": "吓我一跳，结果拿个糖盒唬人，我还是继续装委屈稳得很！",
+                "trap_micro": "仰头哈哈干笑两声，瞬间重新端起“委屈主播”架子。",
+            },
+            {
+                "id": "ev_cuecard",
+                "title": "“家人们”口播提词板",
+                "icon": "🪧",
+                "desc": "常规直播间都会准备的话术提醒板，写着“欢迎新来的家人们”。",
+                "is_key": False,
+                "weak_point_id": None,
+                "trap_reply": "全国哪家直播间没提词板？拿句“欢迎家人们”审我，你不会是在替对面直播间黑我吧？",
+                "trap_os": "提词板又不犯法，他压根没摸到改价和双簧的实锤！",
+                "trap_micro": "耸了耸肩摊开双手，态度更加嚣张。",
+            },
+        ],
+        "weak_points": [
+            {
+                "id": "price_hike",
+                "label": "开播前原价 99 改 399",
+                "keywords": ["改价", "99", "399", "原价", "后台", "日志", "涨价"],
+                "delta": 32,
+                "hr": 146,
+                "reply": "那是运营手滑把 99 改成了 399……我哪知道系统没拦截啊！",
+                "inner_os": "糟了后台日志怎么被翻出来了！",
+                "micro_expression": "喉结滚动，手指攥紧了话筒架。",
+                "tip": "快拍出【后台改价操作日志】重击他！",
+            },
+            {
+                "id": "fake_boss",
+                "label": "对讲机假扮品牌方老板",
+                "keywords": ["对讲机", "小王", "隔壁", "老板", "双簧", "演戏", "电流声", "录音"],
+                "delta": 34,
+                "hr": 158,
+                "reply": "什么小王对讲机！那是真品牌方老板连麦信号不好！",
+                "inner_os": "小王那个蠢货忘了关按键音了！",
+                "micro_expression": "眼神慌乱瞟向墙壁，汗水渗出。",
+                "tip": "配合【隔壁屋对讲机录音】打出暴击！",
+            },
+            {
+                "id": "fake_orders",
+                "label": "300 单同楼刷单发货",
+                "keywords": ["300", "刷单", "面单", "发货", "402", "写字楼", "同楼", "快递"],
+                "delta": 36,
+                "hr": 170,
+                "reply": "那是粉丝团购自提点！谁说不能全寄一栋楼了！",
+                "inner_os": "刷单地址暴露了，这下真要翻车！",
+                "micro_expression": "嗓音破音，肩膀剧烈抖动。",
+                "tip": "拍出【300 单同楼发货面单】彻底击穿！",
+            },
+        ],
+        "generic_responses": [
+            {
+                "delta": 14,
+                "hr": 96,
+                "reply": "家人们谁懂啊，我贴钱宠粉还被抓进审讯室，黑粉真是太嚣张了！",
+                "inner_os": "先演一波苦情戏拉同情，别让他发现后台日志和对讲机就行。",
+                "micro_expression": "捂着胸口挤出两声干嚎，却一滴眼泪都没有。",
+                "tip": "别被苦情戏带偏，去右侧证物袋找改价/录音/发货单！",
+            },
+            {
+                "delta": 16,
+                "hr": 114,
+                "reply": "你们有空审我，不如去查查同行是不是在雇水军搞我直播间！",
+                "inner_os": "嘶……他眼神盯着我桌子，是不是已经拿到什么实锤了？",
+                "micro_expression": "说话语速骤增，频繁摸耳朵掩饰紧张。",
+                "tip": "心率上来了，上真证物或拍桌效果极好！",
+            },
+            {
+                "delta": 18,
+                "hr": 128,
+                "reply": "行行行，直播嘛难免有点剧本氛围，但这怎么能叫欺诈呢！",
+                "inner_os": "完了快绷不住了，怎么感觉对面全都知道了……",
+                "micro_expression": "额头反光明显，不敢再直视镜头。",
+                "tip": "口风已经松动，趁热拍证或上诈供！",
+            },
+        ],
+        "confession_reply": "别播了别播了！我招！！是我让后台把 99 改成 399 假装亏本的，隔壁那个“品牌方老板”也是运营小王拿对讲机演的，300 单全是刷的！求你别发网上，我还想保住账号啊！",
+        "confession_os": "彻底凉凉……早知道老老实实卖货，不该教小王拿对讲机嚎那一嗓子。",
+    },
+    {
+        "id": "manor_will",
+        "title": "案件 06｜停电十分钟·遗嘱掉包案",
+        "suspect_name": "表姐苏晴",
+        "suspect_role": "豪门时尚策展人",
+        "difficulty": "★★★",
+        "avatar_emoji": "💎",
+        "brief": "昨晚老宅突然停电 10 分钟，复电后书房保险柜里的真遗嘱变成了白纸。优雅的表姐苏晴坚称自己全程在阳台喝香槟赏月。",
+        "opening_line": "警官，停电时我连高跟鞋都没挪一步，一直在阳台端着香槟吹风。书房漆黑一片我进去干嘛？拿证据说话，别浪费我赶晚宴的时间。",
+        "truth": "停电的 10 分钟内，苏晴摸黑溜进书房打开手机闪光灯拍下真遗嘱，并趁乱掉包成白纸。但她忘了关手机蓝牙，21:08 自动连上了书房里的智能音箱，高跟鞋底还踩到了保险柜前的隐形荧光粉暗记。",
+        "lawyer_reply": "真是失礼至极！没有半点像样的证据，还在这儿反复拍桌子逼问一位女士？我已经联系家族私人律师了，律师到之前我拒绝回答任何问题。",
+        "lawyer_os": "呼……还好这警官沉不住气先爆了压力槽，等会出去赶紧把那双高跟鞋扔了！",
+        "quick_prompts": [
+            "你全程在阳台赏月，为什么书房智能音箱 21:08 自动连上了你的手机蓝牙？",
+            "保险柜前洒了隐形荧光粉，敢不敢把你的高跟鞋底抬起来照一下紫外灯？",
+            "如果你没碰过保险柜，为什么密码键 4 和 8 上的油膜正好叠着你的指纹？",
+        ],
+        "prompt_persona": (
+            "你扮演豪门表姐「苏晴」，优雅高傲、说话带刺、极其冷静。"
+            "真相：停电 10 分钟内你摸黑进书房拍下真遗嘱并掉包成白纸，但忘了关手机蓝牙在 21:08 自动连上书房音箱，鞋底沾了保险柜前隐形荧光粉，密码键留有指纹膜。"
+            "规则：未破防前高傲优雅嘲讽；被蓝牙日志、紫外线荧光粉、密码键指纹膜击中时骤然失态；被香槟或口红等干扰物击中时冷笑反击；破防达 100 失态招供；压力达 100 喊家族律师终止。"
+        ),
+        "evidences": [
+            {
+                "id": "ev_bt_log",
+                "title": "书房音箱蓝牙配对日志",
+                "icon": "📶",
+                "desc": "21:08:12（停电第 3 分钟），书房智能音箱短距自动重连设备「SuQing-Phone」。",
+                "is_key": True,
+                "weak_point_id": "bluetooth_log",
+                "hit_reply": "这……老宅墙壁薄，我在阳台蓝牙信号穿墙连上书房音箱很稀奇吗！你别拿个连接记录在这儿捕风捉影！",
+                "hit_os": "该死！！停电时路由器断了但音箱有备用电池，我的手机蓝牙竟然自己连上去了！",
+                "hit_micro": "捏着珍珠项链的指节微微发白，优雅的微笑出现了一丝裂痕。",
+                "hit_tip": "蓝牙配对把她钉在了书房里！继续拍鞋底荧光粉或指纹膜！",
+            },
+            {
+                "id": "ev_uv_shoe",
+                "title": "紫外线鞋底荧光粉照片",
+                "icon": "🔦",
+                "desc": "保险柜前方地毯暗撒的隐形荧光粉，与苏晴右脚高跟鞋底沾染的粉迹完全吻合。",
+                "is_key": True,
+                "weak_point_id": "uv_powder",
+                "hit_reply": "你们居然在家里地毯撒荧光粉防贼？！那是我刚才走过书房门口不小心蹭的……我压根没打开过保险柜！",
+                "hit_os": "老宅管家怎么这么阴险还撒隐形荧光粉！这双限量高跟鞋彻底暴露了！",
+                "hit_micro": "猛地把双脚往椅子深处缩去，呼吸频率肉眼可见地乱了。",
+                "hit_tip": "她已经承认靠近过书房！最后一击直接上【密码键指纹提取膜】！",
+            },
+            {
+                "id": "ev_safe_fp",
+                "title": "密码键偏移指纹提取膜",
+                "icon": "🫆",
+                "desc": "书房保险柜按键 4、8、0 上提取到新鲜护手霜油膜指纹，与苏晴食指一致。",
+                "is_key": True,
+                "weak_point_id": "safe_fingerprint",
+                "hit_reply": "那是……去年生日我替叔叔拿文件留下的旧指纹！不可能这么新鲜……护手霜？我每天都涂同一款玫瑰霜！",
+                "hit_os": "彻底完了！那款限定玫瑰护手霜是我今晚刚拆封的，指纹膜根本辩不掉！",
+                "hit_micro": "瞳孔剧烈收缩，手包啪嗒一声滑落到了地板上。",
+                "hit_tip": "铁证如山！配合诈供或拍桌就能听到高傲表姐彻底破防！",
+            },
+            {
+                "id": "ev_champagne",
+                "title": "阳台半杯冷香槟",
+                "icon": "🥂",
+                "desc": "阳台栏杆上确实留着半杯喝了一半的香槟，杯口有淡雅口红印。",
+                "is_key": False,
+                "weak_point_id": None,
+                "trap_reply": "呵，警官你真是体贴，还帮我把证明我一直在阳台喝香槟的证据端来了？还要继续替我洗白吗？",
+                "trap_os": "那杯香槟我停电前就放那儿了，他自己反而帮我坐实了不在场证明，真好笑！",
+                "trap_micro": "优雅地掩嘴轻笑，眼神里充满了对新手审讯官的怜悯。",
+            },
+            {
+                "id": "ev_lipstick",
+                "title": "手包里的普通口红",
+                "icon": "💄",
+                "desc": "一支常见的正红色口红，检测未见任何纸张或荧光粉残留。",
+                "is_key": False,
+                "weak_point_id": None,
+                "trap_reply": "连女士随身补妆的口红都要查？没有证据就乱翻私人手包，警官你未免太失礼了。",
+                "trap_os": "虚惊一场，幸好他只翻了口红，没注意鞋底和蓝牙。",
+                "trap_micro": "从容地把口红收好，态度愈发高傲强硬。",
+            },
+        ],
+        "weak_points": [
+            {
+                "id": "bluetooth_log",
+                "label": "21:08 书房蓝牙配对记录",
+                "keywords": ["蓝牙", "音箱", "21:08", "连接", "配对", "手机"],
+                "delta": 32,
+                "hr": 146,
+                "reply": "阳台和书房隔得不远，蓝牙穿墙连上了而已！",
+                "inner_os": "该死，音箱居然有备用电池自动连上了！",
+                "micro_expression": "攥紧珍珠项链，微笑微微僵住。",
+                "tip": "拍出【书房音箱蓝牙配对日志】重创她！",
+            },
+            {
+                "id": "uv_powder",
+                "label": "鞋底隐形荧光粉",
+                "keywords": ["荧光粉", "紫外", "鞋底", "高跟鞋", "地毯", "暗记"],
+                "delta": 34,
+                "hr": 158,
+                "reply": "地毯竟然撒了荧光粉？那只是我路过蹭到的！",
+                "inner_os": "这双限量高跟鞋彻底出卖我了！",
+                "micro_expression": "双脚迅速缩回椅子深处。",
+                "tip": "快上【紫外线鞋底荧光粉照片】继续施压！",
+            },
+            {
+                "id": "safe_fingerprint",
+                "label": "保险柜密码键指纹",
+                "keywords": ["指纹", "密码", "护手霜", "按键", "油膜", "4", "8"],
+                "delta": 36,
+                "hr": 172,
+                "reply": "那是去年留下的旧指纹……不可能那么新鲜！",
+                "inner_os": "玫瑰护手霜是今晚才拆封的啊！",
+                "micro_expression": "瞳孔骤缩，手包差点滑落。",
+                "tip": "拍出【密码键偏移指纹提取膜】绝杀！",
+            },
+        ],
+        "generic_responses": [
+            {
+                "delta": 14,
+                "hr": 90,
+                "reply": "没有证据就请不要耽误我时间，优雅不是你可以随便污蔑的理由。",
+                "inner_os": "保持高冷姿态，只要不提蓝牙和鞋底，这局稳赢。",
+                "micro_expression": "优雅地撩开耳边碎发，呼吸稳如静止。",
+                "tip": "高难度嫌疑人！冷静期切忌拍桌或诈供，先用真证撕开缺口。",
+            },
+            {
+                "delta": 16,
+                "hr": 110,
+                "reply": "老宅停电是线路老化，总不能什么倒霉事都赖到我头上来吧？",
+                "inner_os": "希望他们没查过智能音箱和地毯……",
+                "micro_expression": "手指轻轻摩挲着项链上的珍珠，频率加快。",
+                "tip": "试着用【递热咖啡】降压并套出证物线索！",
+            },
+            {
+                "delta": 18,
+                "hr": 128,
+                "reply": "你盯着我鞋看什么？不过是双普通的限量高跟鞋罢了！",
+                "inner_os": "糟糕，他眼神好像已经锁定书房暗记了！",
+                "micro_expression": "下意识将高跟鞋往阴影里挪了两寸。",
+                "tip": "心率已破 125，快拍出关键真证物乘胜追击！",
+            },
+        ],
+        "confession_reply": "够了……别再拿紫外灯照我鞋了！是我趁停电溜进书房用手机拍了真遗嘱，顺手塞了张白纸进去……我只是怕叔叔把老宅全留给外人，我真没想害他！",
+        "confession_os": "高跟鞋、蓝牙、护手霜……今晚的细节全栽光了，下次再也不敢在停电时进书房了。",
+    },
 ]
 
+OFFLINE_BLINDBOX_CASES = {
+    "workplace": {
+        "title": "盲盒｜谁偷吃了全组下午茶",
+        "suspect_name": "行政老王",
+        "suspect_role": "爱摸鱼的行政主管",
+        "difficulty": "★★☆",
+        "avatar_emoji": "🍰",
+        "brief": "部门庆功买的限量草莓蛋糕刚放进茶水间冰箱十分钟就空了一半。老王拍着胸脯发誓自己正忙着控糖减肥。",
+        "opening_line": "咳咳，我老王最近体检血糖偏高，闻到甜味都头晕！这蛋糕谁偷吃的你问实习生去，跟我半点关系没有！",
+        "truth": "老王中午嘴馋一个人溜进茶水间干掉了大半盒草莓蛋糕，顺手把空叉子和沾着奶油的包装纸塞进了碎纸机后面，但领带背面沾了一抹草莓果酱。",
+        "lawyer_reply": "我可是公司十年老员工！你拿几件鸡毛蒜皮的东西拍桌子诬陷我偷吃蛋糕？我现在就去找 HR 投诉你职场霸凌！",
+        "lawyer_os": "吓死了赶紧把领带翻过去，先脱身再说！",
+        "quick_prompts": ["你领带背面那抹红印子，是草莓果酱吧？", "碎纸机后面为什么藏着带奶油的塑料叉子？", "你控糖减肥，为什么刚还打了个奶油味饱嗝？"],
+        "evidences": [
+            {"id": "ev_bb_tie", "title": "领带背面的红渍棉签", "icon": "👔", "desc": "检验含天然草莓果胶与淡奶油成分，并非辣椒油。", "is_key": True, "weak_point_id": None, "hit_reply": "这……可能是早上吃油条沾的番茄酱……不对，谁吃油条蘸草莓果酱啊！", "hit_os": "完蛋了我明明照过镜子，怎么没翻过来看领带背面！", "hit_micro": "一把捂住领带，脸瞬间红到了耳根。", "hit_tip": "真证命中！老王已经心虚了！"},
+            {"id": "ev_bb_fork", "title": "碎纸机后的奶油叉子", "icon": "🍴", "desc": "茶水间碎纸机缝隙搜出的一次性蛋糕叉，上面留有老王指纹。", "is_key": True, "weak_point_id": None, "hit_reply": "我那是……替保洁阿姨把叉子捡起来……塞碎纸机后面干嘛？我一时手滑！", "hit_os": "救命啊谁会手滑把叉子塞到碎纸机最里头啊！", "hit_micro": "眼神疯狂躲闪，不敢看桌上的叉子。", "hit_tip": "人赃并获！再补一击就能拿下口供！"},
+            {"id": "ev_bb_cam", "title": "茶水间门口打卡记录", "icon": "🕒", "desc": "蛋糕失踪那 5 分钟里，唯一刷脸进茶水间的人就是老王。", "is_key": True, "weak_point_id": None, "hit_reply": "我进去只是接了杯温水吃降糖药！顺便闻了两口蛋糕香不算偷吃吧！", "hit_os": "糟糕，连门禁人脸记录都调出来了！", "hit_micro": "额头直冒冷汗，手指抠紧裤缝。", "hit_tip": "铁证在手，准备结案！"},
+            {"id": "ev_bb_scale", "title": "工位下的空体脂秤", "icon": "⚖️", "desc": "全新的家用体脂秤，连电池膜都没撕。", "is_key": False, "weak_point_id": None, "trap_reply": "哈哈这不正证明我决心减肥了吗！你拿我的减肥神器审我是不是搞错了？", "trap_os": "虚惊一场，幸好他没查领带和碎纸机！", "trap_micro": "挺了挺微凸的小肚腩，底气又足了。", },
+            {"id": "ev_bb_tea", "title": "无糖乌龙茶空瓶", "icon": "🍵", "desc": "桌上放着一瓶刚喝完的 0 糖乌龙茶。", "is_key": False, "weak_point_id": None, "trap_reply": "看清楚，零糖零卡！我要真偷吃了蛋糕我还买无糖茶干嘛？", "trap_os": "废话，那是怕太腻解腻用的，但他哪知道啊！", "trap_micro": "得意地摇了摇空茶瓶。", },
+        ],
+        "weak_points": [
+            {"id": "wp_jam", "label": "领带草莓果酱", "keywords": ["领带", "果酱", "红渍", "草莓"], "delta": 34, "hr": 148, "reply": "那是我……吃油条不小心蹭的！", "inner_os": "领带背面果然暴露了！", "micro_expression": "急忙捂住领带。", "tip": "快拍出领带红渍证据！"},
+            {"id": "wp_fork", "label": "碎纸机后奶油叉子", "keywords": ["碎纸机", "叉子", "奶油", "指纹"], "delta": 36, "hr": 162, "reply": "叉子怎么会在那……我真只是顺手塞……哎呀！", "inner_os": "嘴瓢承认自己塞的了！", "micro_expression": "冷汗直流。", "tip": "趁势追击！"},
+        ],
+        "generic_responses": [
+            {"delta": 14, "hr": 94, "reply": "年轻人别乱冤枉好人，我老王一口甜的都没沾！", "inner_os": "稳住，别打饱嗝……", "micro_expression": "偷偷咽了口口水。", "tip": "从右侧证物袋找真正的破绽拍脸！"},
+            {"delta": 16, "hr": 112, "reply": "冰箱又没上锁，谁路过都有可能啊！", "inner_os": "希望他们别去看门口打卡记录。", "micro_expression": "眼神往茶水间方向瞟。", "tip": "心率上来了，上真证或拍桌！"},
+        ],
+        "confession_reply": "行行行我招！是我偷吃的！下午开会太饿了，那盒草莓蛋糕又在朝我招手……我明天自费请全组喝双倍奶茶行不行！",
+        "confession_os": "果然控糖 flag 立得越响，打脸越快……",
+    },
+    "campus": {
+        "title": "盲盒｜谁把小组 PPT 改花哨了",
+        "suspect_name": "组员小周",
+        "suspect_role": "审美迷之自信的室友",
+        "difficulty": "★☆☆",
+        "avatar_emoji": "📊",
+        "brief": "汇报前十分钟，全组辛苦做好的极简风答辩 PPT 突然变成了大红大紫加旋转闪烁动画。小周坚称自己早就睡了。",
+        "opening_line": "哥们别看我啊，我昨晚十点半就关电脑睡觉了，极简风多高级啊，我怎么可能半夜爬起来加星光闪烁动画呢？",
+        "truth": "小周嫌极简风“太素没排面”，半夜两点偷偷下载云盘里的 PPT 改成了红底黄字加 30 个旋转入场动画，还忘了退出自己的微信文件传输助手同步记录。",
+        "lawyer_reply": "你这是侵犯同学隐私！没有实证就拍桌子，我这就找班长和辅导员评理去！",
+        "lawyer_os": "吓死了赶紧撤，趁没把我的花哨字体包翻出来！",
+        "quick_prompts": ["云盘编辑记录显示你凌晨 2:14 覆盖了文件，怎么解释？", "这满屏的艺术字模板，和你的旧课设一模一样啊？", "电脑后台为什么还在下载“炫酷星光音效包”？"],
+        "evidences": [
+            {"id": "ev_cp_log", "title": "云盘凌晨编辑日志", "icon": "☁️", "desc": "共享文档历史版本显示 02:14 由账号「Zhou_666」上传覆盖。", "is_key": True, "weak_point_id": None, "hit_reply": "那……可能是我电脑中病毒半夜自己上传的！我真没改背景色！", "hit_os": "忘了云盘还有历史版本追踪了啊！！", "hit_micro": "僵在原地，手心瞬间冒汗。", "hit_tip": "真证命中！再接一击！"},
+            {"id": "ev_cp_font", "title": "同款“金光艺术字”缓存", "icon": "✨", "desc": "小周电脑桌面残留与答辩 PPT 完全一致的红底黄字模板包。", "is_key": True, "weak_point_id": None, "hit_reply": "审美……审美是个轮回！红底黄字多喜庆啊老师肯定第一眼就看见！", "hit_os": "完了完了我真觉得很好看啊，怎么全组都盯着我！", "hit_micro": "急切辩解，声音陡然拔高。", "hit_tip": "他几乎承认是自己审美的杰作了！"},
+            {"id": "ev_cp_sfx", "title": "浏览器下载记录", "icon": "🎵", "desc": "凌晨 2:09 下载文件：「duang_炫酷翻页音效.wav」。", "is_key": True, "weak_point_id": None, "hit_reply": "那是……我做鬼畜视频剪辑用的！跟咱们严肃的课程答辩没关系！", "hit_os": "天哪谁会答辩加 duang 音效……我刚才确实加了！", "hit_micro": "脸颊发烫，疯狂搓手。", "hit_tip": "致命一击准备结案！"},
+            {"id": "ev_cp_mouse", "title": "旧无线鼠标电池", "icon": "🔋", "desc": "室友借出去没电的五号电池。", "is_key": False, "weak_point_id": None, "trap_reply": "拿颗没电的电池审我？哥们你没睡醒吧？", "trap_os": "白紧张一秒，完全没吓到我。", "trap_micro": "扑哧笑出声。", },
+            {"id": "ev_cp_book", "title": "《极简版式设计》借阅单", "icon": "📘", "desc": "图书馆上周借的参考书，其实根本没翻过。", "is_key": False, "weak_point_id": None, "trap_reply": "你看我都借了《极简版式设计》了，我怎么可能是破坏分子呢！", "trap_os": "嘿嘿，垫泡面用的书居然救了我一命！", "trap_micro": "得意扬起下巴。", },
+        ],
+        "weak_points": [
+            {"id": "wp_cloud", "label": "云盘 02:14 覆盖日志", "keywords": ["云盘", "2:14", "编辑", "覆盖", "历史"], "delta": 35, "hr": 152, "reply": "那是电脑自己抽风上传的！", "inner_os": "完蛋云盘有记录！", "micro_expression": "瞳孔地震。", "tip": "快拍云盘日志！"},
+            {"id": "wp_font", "label": "红底黄字艺术字模板", "keywords": ["艺术字", "模板", "红底", "音效", "星光"], "delta": 36, "hr": 165, "reply": "红底黄字多喜庆啊！老师一眼就看见！", "inner_os": "我快说漏嘴了！", "micro_expression": "耳根涨红。", "tip": "准备绝杀！"},
+        ],
+        "generic_responses": [
+            {"delta": 15, "hr": 96, "reply": "真不是我干的，我昨晚睡得比猪还香！", "inner_os": "千万别点开云盘历史版本……", "micro_expression": "微微缩肩。", "tip": "查他的云盘和下载记录！"},
+        ],
+        "confession_reply": "别查了别查了！是我半夜改的！！我嫌黑白灰太素了没气势，就加了大红底和 30 个旋转动画……我这就把原版恢复回来还不行吗！",
+        "confession_os": "以后改 PPT 之前再也不偷偷搞惊喜了……",
+    },
+    "scifi": {
+        "title": "盲盒｜飞船主脑离奇算力暴跌",
+        "suspect_name": "工程师老李",
+        "suspect_role": "空间站动力维护员",
+        "difficulty": "★★☆",
+        "avatar_emoji": "🛰️",
+        "brief": "空间站导航主脑昨夜算力暴跌 70%，差点偏离航道。老李声称是太阳风暴干扰，但机舱风扇一直在狂转。",
+        "opening_line": "舰长，昨夜宇宙射线太强，主脑降频是正常保护机制，我一个修线路的哪懂什么算力占用？",
+        "truth": "老李偷偷把空间站导航主脑连上私藏显卡，半夜狂挖星际币，还把散热管伪装成了咖啡保温管。",
+        "lawyer_reply": "无凭无据污蔑资深工程师？我要向星际工会提起申诉，请停止审讯！",
+        "lawyer_os": "吓死了，赶紧回去把矿机脚本关了！",
+        "quick_prompts": ["主脑后台为什么多了个叫 `mine_starcoin` 的进程？", "散热管上的温度高到能煎蛋，这也是太阳风暴？", "你的个人终端为什么昨晚突然多了 0.4 枚星际币？"],
+        "evidences": [
+            {"id": "ev_sf_proc", "title": "隐藏进程抓包截图", "icon": "💻", "desc": "导航主脑 3 号核正全速运行 `starcoin_miner_v2`。", "is_key": True, "weak_point_id": None, "hit_reply": "那……那是新型引力波测算插件！名字起得比较像挖矿而已！", "hit_os": "完了！忘了给挖矿脚本改名伪装成系统服务了！", "hit_micro": "喉结猛咽，手按住仪表盘。", "hit_tip": "铁证命中！"},
+            {"id": "ev_sf_heat", "title": "机舱热成像异常图", "icon": "🌡️", "desc": "老李私接的“咖啡保温管”表面高达 92°C，直通主脑机柜。", "is_key": True, "weak_point_id": None, "hit_reply": "我喜欢喝滚烫滚烫的咖啡不行吗！92 度刚好泡手冲！", "hit_os": "92 度保温管连我自己听着都离谱！", "hit_micro": "额角汗珠直滚。", "hit_tip": "散热管彻底暴露了！"},
+            {"id": "ev_sf_wallet", "title": "终端异常转账回执", "icon": "🪙", "desc": "昨晚凌晨 03:00，老李个人账户入账 0.4 枚星际币。", "is_key": True, "weak_point_id": None, "hit_reply": "那是……我远房表弟还我去年借的饭钱！正好半夜转账！", "hit_os": "半夜三点打矿池币，这理由鬼都不信啊！", "hit_micro": "呼吸急促，面如土色。", "hit_tip": "准备收网！"},
+            {"id": "ev_sf_wrench", "title": "常规六角扳手", "icon": "🔧", "desc": "工具箱里最普通的维修扳手。", "is_key": False, "weak_point_id": None, "trap_reply": "工程师拿扳手也犯法？舰长你这审讯水平退步了啊！", "trap_os": "虚惊一场。", "trap_micro": "冷笑摇头。", },
+            {"id": "ev_sf_report", "title": "上月太阳黑子周报", "icon": "📰", "desc": "常规公开气象简报，本月辐射值正常。", "is_key": False, "weak_point_id": None, "trap_reply": "你看简报我都留着呢，我真是关心空间站安全的好员工！", "trap_os": "哈哈他没看出来我拿它当幌子的。", "trap_micro": "挺直腰板。", },
+        ],
+        "weak_points": [
+            {"id": "wp_mine", "label": "后台挖矿进程", "keywords": ["挖矿", "mine", "进程", "星际币", "显卡"], "delta": 36, "hr": 158, "reply": "那是测算引力波的插件！", "inner_os": "忘改进程名了！", "micro_expression": "脸色发白。", "tip": "拍出抓包截图！"},
+            {"id": "wp_heat", "label": "92°C 伪装散热管", "keywords": ["散热", "温度", "92", "保温管"], "delta": 34, "hr": 148, "reply": "我就爱喝滚烫咖啡！", "inner_os": "要穿帮了！", "micro_expression": "擦了把冷汗。", "tip": "继续猛攻！"},
+        ],
+        "generic_responses": [
+            {"delta": 14, "hr": 98, "reply": "主脑降频真不怪我，我连机柜门都没碰。", "inner_os": "但愿矿池转账没被拦截……", "micro_expression": "眼神闪躲。", "tip": "拍出进程/热成像/转账证据！"},
+        ],
+        "confession_reply": "别查了舰长！我关机还不行吗！我就想着主脑晚上闲着也是闲着，顺手挂个星际币脚本赚点退休金……下次绝不敢动导航核了！",
+        "confession_os": "算力暴跌 70% 还是太贪心了，早知道只偷 20% 算了……",
+    },
+    "manor": {
+        "title": "盲盒｜拍卖会青花瓶调包谜案",
+        "suspect_name": "拍卖师白先生",
+        "suspect_role": "西装革履的鉴定专家",
+        "difficulty": "★★★",
+        "avatar_emoji": "🏺",
+        "brief": "压轴拍品青花瓷瓶落槌前突然发出空心哑音，疑似被调包成高仿品。白先生优雅推着金丝眼镜否认到底。",
+        "opening_line": "真是天大的笑话，白某鉴定古董二十年，会亲手砸自己的招牌？那声哑音不过是展台木板共振罢了。",
+        "truth": "白先生昨晚偷偷用高仿品调包了真青花瓶，打算趁拍卖会结束倒卖还赌债，但高仿品釉底还没干透，白手套内侧沾了淡淡的化学釉料味。",
+        "lawyer_reply": "无凭无据污蔑业界泰斗，白某保留追究名誉权的权利！请立刻通知我的律师！",
+        "lawyer_os": "幸好脱身了，今晚赶紧把手套销毁！",
+        "quick_prompts": ["你右手白手套里为什么飘出未干的化学釉料味？", "展厅后台为什么藏着一张高仿瓷器加急发货单？", "真品底部有窑变暗印，这个瓶子底款为什么浮在表面？"],
+        "evidences": [
+            {"id": "ev_mn_glove", "title": "沾釉白手套检测单", "icon": "🧤", "desc": "白先生换下的白手套内侧检出现代快干合成釉残留。", "is_key": True, "weak_point_id": None, "hit_reply": "那是……昨晚给自家阳台花盆补漆蹭到的！与拍品无关！", "hit_os": "完了完了！高仿品太赶工，釉面居然没彻底干透！", "hit_micro": "右手瞬间握拳藏到身后。", "hit_tip": "真证命中！"},
+            {"id": "ev_mn_bill", "title": "高仿窑加急快递单", "icon": "🧾", "desc": "后台废纸篓拼出昨日寄往白先生名下的加急包裹：「仿青花·易碎」。", "is_key": True, "weak_point_id": None, "hit_reply": "我买个仿品回来做教学对比样品，难道违法吗？！", "hit_os": "该死，快递单怎么没撕碎干净！", "hit_micro": "金丝眼镜滑落鼻梁，呼吸骤停半秒。", "hit_tip": "再补一刀就能击穿防线！"},
+            {"id": "ev_mn_xray", "title": "瓶底暗印光谱对比图", "icon": "🔬", "desc": "展台上瓷瓶底款为激光蚀刻，缺少档案里的明代窑变裂纹。", "is_key": True, "weak_point_id": None, "hit_reply": "光影折射角度不同罢了……别拿光谱仪在这唬我！", "hit_os": "光谱图都出来了，彻底没法狡辩了……", "hit_micro": "脸色煞白，冷汗滑过下巴。", "hit_tip": "致命一击准备结案！"},
+            {"id": "ev_mn_gavel", "title": "拍卖会红木法槌", "icon": "🔨", "desc": "刚使用过的普通红木拍卖槌。", "is_key": False, "weak_point_id": None, "trap_reply": "呵呵，法槌敲下去没发出清脆声响，难道还要怪木头不成？", "trap_os": "毫无威胁的普通道具。", "trap_micro": "轻蔑一笑。", },
+            {"id": "ev_mn_catalog", "title": "印刷精美的拍品图录", "icon": "📖", "desc": "封面印着真品档案照片，全城宾客各执一本。", "is_key": False, "weak_point_id": None, "trap_reply": "图录正是白某亲自监制，恰恰证明白某敬业至极！", "trap_os": "虚惊一场。", "trap_micro": "慢条斯理理了理袖扣。", },
+        ],
+        "weak_points": [
+            {"id": "wp_glaze", "label": "白手套合成釉残留", "keywords": ["手套", "釉料", "化学", "未干"], "delta": 35, "hr": 154, "reply": "那是补阳台花盆蹭的！", "inner_os": "手套果然留了味道！", "micro_expression": "握拳藏手。", "tip": "快拍手套检测单！"},
+            {"id": "wp_fake", "label": "高仿快递单与底款", "keywords": ["高仿", "快递单", "底款", "激光", "窑变"], "delta": 36, "hr": 168, "reply": "买仿品做教学样品而已！", "inner_os": "彻底圆不住了！", "micro_expression": "冷汗滑落。", "tip": "准备拿下！"},
+        ],
+        "generic_responses": [
+            {"delta": 14, "hr": 96, "reply": "年轻人别班门弄斧，古董鉴定水深得很。", "inner_os": "稳住，别露出手腕。", "micro_expression": "轻轻扶了扶眼镜。", "tip": "去右侧证物袋找釉料/快递单/光谱图！"},
+        ],
+        "confession_reply": "罢了……把灯关了吧。真瓶子还在我家地下室保险柜里，我只是欠了点债一时糊涂才买了高仿品……别毁了我二十年名声！",
+        "confession_os": "早知道不省那点烘干时间了，手套一闻就露馅……",
+    },
+}
+
 CASES_BY_ID = {c["id"]: c for c in CASES}
+GENERATED_CASES: dict[str, dict] = {}
+MAX_GENERATED_CASES = 30
+
+
+def lookup_case(case_id: str) -> dict | None:
+    return CASES_BY_ID.get(case_id) or GENERATED_CASES.get(case_id)
+
+
+def store_generated_case(case_data: dict) -> dict:
+    if len(GENERATED_CASES) >= MAX_GENERATED_CASES:
+        oldest_key = next(iter(GENERATED_CASES))
+        GENERATED_CASES.pop(oldest_key, None)
+    GENERATED_CASES[case_data["id"]] = case_data
+    return case_data
 
 
 def synthesize_custom_evidences() -> list[dict]:
@@ -1526,34 +1954,184 @@ def test_api_connection(api_config: dict | None) -> dict:
     return {"ok": False, "error": f"API 测试失败（状态码 {code}）：{msg or '请检查 API Key、余额或模型名称'}"}
 
 
+def build_public_case(c: dict, shuffle_evidences: bool = True) -> dict:
+    """Never expose truth, is_key, or weak_point_id in public API. Shuffle evidences by default."""
+    evs = [
+        {
+            "id": ev["id"],
+            "title": ev["title"],
+            "icon": ev["icon"],
+            "desc": ev["desc"],
+        }
+        for ev in c.get("evidences", [])
+    ]
+    if shuffle_evidences and len(evs) > 1:
+        evs = random.sample(evs, len(evs))
+    return {
+        "id": c["id"],
+        "title": c["title"],
+        "suspect_name": c["suspect_name"],
+        "suspect_role": c["suspect_role"],
+        "difficulty": c.get("difficulty", "★★☆"),
+        "avatar_emoji": c.get("avatar_emoji", "🕵️"),
+        "brief": c["brief"],
+        "opening_line": c["opening_line"],
+        "quick_prompts": c.get("quick_prompts", []),
+        "evidences": evs,
+        "key_evidence_count": sum(1 for ev in c.get("evidences", []) if ev.get("is_key")),
+        "is_blindbox": bool(c.get("is_blindbox", False)),
+    }
+
+
 def build_public_cases() -> list[dict]:
-    """Never expose truth, is_key, or weak_point_id in public API."""
-    public = []
-    for c in CASES:
-        public.append(
-            {
-                "id": c["id"],
-                "title": c["title"],
-                "suspect_name": c["suspect_name"],
-                "suspect_role": c["suspect_role"],
-                "difficulty": c["difficulty"],
-                "avatar_emoji": c["avatar_emoji"],
-                "brief": c["brief"],
-                "opening_line": c["opening_line"],
-                "quick_prompts": c["quick_prompts"],
-                "evidences": [
-                    {
-                        "id": ev["id"],
-                        "title": ev["title"],
-                        "icon": ev["icon"],
-                        "desc": ev["desc"],
-                    }
-                    for ev in c.get("evidences", [])
-                ],
-                "key_evidence_count": sum(1 for ev in c.get("evidences", []) if ev.get("is_key")),
-            }
-        )
-    return public
+    return [build_public_case(c, shuffle_evidences=True) for c in CASES]
+
+
+def generate_blindbox_case(mode: str, theme: str, api_config: dict | None) -> dict:
+    theme_map = {
+        "campus": "校园抓马（宿舍/课程作业/社团）",
+        "workplace": "职场甩锅（办公室/加班/汇报）",
+        "scifi": "科幻悬疑（星舰/AI/实验室）",
+        "manor": "豪门密室（遗产/古董/晚宴）",
+    }
+    clean_theme = theme if theme in theme_map else "workplace"
+    cid = f"bb_{uuid.uuid4().hex[:8]}"
+
+    if mode == "demo":
+        template = OFFLINE_BLINDBOX_CASES[clean_theme]
+        case_data = json.loads(json.dumps(template))
+        case_data["id"] = cid
+        case_data["is_blindbox"] = True
+        store_generated_case(case_data)
+        return {
+            "ok": True,
+            "is_real_ai": False,
+            "case": build_public_case(case_data, shuffle_evidences=True),
+        }
+
+    prompt = f"""请为互动审讯小游戏《AI 审讯室 v4.0》设计一个**全新、幽默又有反转**的悬疑案件。
+题材：{theme_map[clean_theme]}
+
+严格只返回一个合法 JSON 对象（不要输出任何额外文字）：
+{{
+  "title": "盲盒｜简短案件标题（6~12字）",
+  "suspect_name": "嫌疑人称呼（2~4字）",
+  "suspect_role": "身份（4~10字）",
+  "difficulty": "★★☆",
+  "brief": "表面案情与嫌疑人不承认的借口（45~80字）",
+  "opening_line": "嫌疑人开场嘴硬台词（40~80字）",
+  "truth": "隐藏真相与致命破绽（60~110字）",
+  "lawyer_reply": "被逼急呼叫律师/上级终止审讯的台词（35~70字）",
+  "lawyer_os": "顺利脱身的窃喜内心OS（25~55字）",
+  "quick_prompts": ["针对弱点提问1", "针对弱点提问2", "针对弱点提问3"],
+  "evidences": [
+    {{"id": "ev_k1", "title": "关键证物1", "icon": "🧾", "desc": "证物简短描述", "is_key": true, "hit_reply": "慌乱狡辩", "hit_os": "内心崩了", "hit_micro": "微表情", "hit_tip": "提示"}},
+    {{"id": "ev_k2", "title": "关键证物2", "icon": "📱", "desc": "证物简短描述", "is_key": true, "hit_reply": "慌乱狡辩", "hit_os": "内心崩了", "hit_micro": "微表情", "hit_tip": "提示"}},
+    {{"id": "ev_k3", "title": "关键证物3", "icon": "🔍", "desc": "证物简短描述", "is_key": true, "hit_reply": "慌乱狡辩", "hit_os": "内心崩了", "hit_micro": "微表情", "hit_tip": "提示"}},
+    {{"id": "ev_t1", "title": "无关干扰物1", "icon": "☕", "desc": "看似可疑其实无关", "is_key": false, "trap_reply": "嘲讽反击", "trap_os": "虚惊一场", "trap_micro": "得意微表情"}},
+    {{"id": "ev_t2", "title": "无关干扰物2", "icon": "📘", "desc": "看似可疑其实无关", "is_key": false, "trap_reply": "嘲讽反击", "trap_os": "虚惊一场", "trap_micro": "得意微表情"}}
+  ]
+}}"""
+
+    raw_text = ""
+    if mode == "bridge":
+        ensure_bridge_hub_silent()
+        st = check_bridge_status()
+        if not st["connected"]:
+            return {"ok": False, "error": "未检测到已登录的 Edge Gemini 标签页，请先手动打开 gemini.google.com 或切回离线演示抽取盲盒。"}
+        try:
+            code, res = http_json(
+                "POST", f"{BRIDGE_HUB_URL}/client/dispatch",
+                payload={"type": "RUN_PROMPT", "prompt": prompt, "new_chat": True, "timeout": 120.0},
+                timeout=130.0,
+            )
+            if code != 200 or not isinstance(res, dict) or not res.get("ok"):
+                return {"ok": False, "error": "Edge 桥接生成盲盒失败，请稍后重试。"}
+            raw_text = str(res.get("text", ""))
+        except Exception:
+            return {"ok": False, "error": "Edge 桥接生成盲盒超时，请重试或切回离线演示模式。"}
+    else:
+        cfg = api_config or {}
+        provider = str(cfg.get("provider", "openai_compat")).strip()
+        api_key = str(cfg.get("api_key", "")).strip()
+        base_url = str(cfg.get("base_url", "")).strip().rstrip("/") or "https://api.deepseek.com/v1"
+        model = str(cfg.get("model", "")).strip() or ("gemini-2.5-flash" if provider == "gemini" else "deepseek-chat")
+        if not api_key:
+            return {"ok": False, "error": "请先在「API 设置」填写 API Key，或切回「离线演示」体验内置盲盒案！"}
+        try:
+            if provider == "gemini":
+                endpoint = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{urllib.parse.quote(model, safe='')}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+                )
+                code, data = http_json("POST", endpoint, payload={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.9, "responseMimeType": "application/json"},
+                }, timeout=60.0)
+                if code != 200 or not isinstance(data, dict):
+                    return {"ok": False, "error": f"Gemini 生成盲盒失败（状态码 {code}）。"}
+                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+            else:
+                endpoint = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
+                code, data = http_json("POST", endpoint, payload={
+                    "model": model, "temperature": 0.9,
+                    "messages": [{"role": "user", "content": prompt}],
+                }, headers={"Authorization": f"Bearer {api_key}"}, timeout=60.0)
+                if code != 200 or not isinstance(data, dict):
+                    return {"ok": False, "error": f"API 生成盲盒失败（状态码 {code}）。"}
+                raw_text = data["choices"][0]["message"]["content"]
+        except Exception:
+            return {"ok": False, "error": "连接 AI 生成盲盒案件超时，请稍后重试。"}
+
+    try:
+        parsed = extract_json_payload(raw_text)
+        evs_raw = parsed.get("evidences", [])
+        if not isinstance(evs_raw, list) or len(evs_raw) < 4:
+            raise ValueError("证物数量不足")
+        evidences = []
+        for idx, e in enumerate(evs_raw[:5]):
+            is_key = bool(e.get("is_key", idx < 3))
+            evidences.append({
+                "id": str(e.get("id") or f"ev_ai_{idx}"),
+                "title": str(e.get("title") or f"证物 {idx + 1}")[:18],
+                "icon": str(e.get("icon") or ("🔍" if is_key else "📦"))[:4],
+                "desc": str(e.get("desc") or "现场提取的证物。")[:80],
+                "is_key": is_key,
+                "weak_point_id": None,
+                "hit_reply": str(e.get("hit_reply") or "这……这证物你从哪找到的？！"),
+                "hit_os": str(e.get("hit_os") or "完了，这个关键物证暴露了！"),
+                "hit_micro": str(e.get("hit_micro") or "脸色骤变，呼吸加快。"),
+                "hit_tip": str(e.get("hit_tip") or "真证命中！趁势追击！"),
+                "trap_reply": str(e.get("trap_reply") or "拿这种不相干的东西唬我？"),
+                "trap_os": str(e.get("trap_os") or "虚惊一场，完全没慌！"),
+                "trap_micro": str(e.get("trap_micro") or "冷笑一声靠回椅背。"),
+            })
+        case_data = {
+            "id": cid,
+            "is_blindbox": True,
+            "title": str(parsed.get("title") or "盲盒｜神秘悬案"),
+            "suspect_name": str(parsed.get("suspect_name") or "神秘嫌疑人"),
+            "suspect_role": str(parsed.get("suspect_role") or "关键人物"),
+            "difficulty": str(parsed.get("difficulty") or "★★☆"),
+            "avatar_emoji": "🎲",
+            "brief": str(parsed.get("brief") or "案情扑朔迷离。"),
+            "opening_line": str(parsed.get("opening_line") or "你找错人了，我什么都不知道！"),
+            "truth": str(parsed.get("truth") or "嫌疑人隐藏了一个惊天秘密。"),
+            "lawyer_reply": str(parsed.get("lawyer_reply") or "够了！我要叫我的律师过来！"),
+            "lawyer_os": str(parsed.get("lawyer_os") or "总算吓退这个审讯官了！"),
+            "quick_prompts": [str(x) for x in (parsed.get("quick_prompts") or [])][:3],
+            "evidences": evidences,
+            "weak_points": [],
+            "generic_responses": [],
+        }
+        store_generated_case(case_data)
+        return {
+            "ok": True,
+            "is_real_ai": True,
+            "case": build_public_case(case_data, shuffle_evidences=True),
+        }
+    except Exception:
+        return {"ok": False, "error": "AI 生成的盲盒剧本格式解析失败，请再点一次「抽取并开审」重试！"}
 
 
 class InterrogationHandler(BaseHTTPRequestHandler):
@@ -1639,6 +2217,15 @@ class InterrogationHandler(BaseHTTPRequestHandler):
             self._send_json(200 if res.get("ok") else 400, res)
             return
 
+        if path == "/api/generate-case":
+            mode = str(body.get("mode", "demo")).strip()
+            if mode not in ("demo", "bridge", "api"):
+                mode = "demo"
+            theme = str(body.get("theme", "workplace")).strip()
+            res = generate_blindbox_case(mode, theme, body.get("api_config"))
+            self._send_json(200 if res.get("ok") else 400, res)
+            return
+
         if path == "/api/reveal":
             case_id = str(body.get("case_id", "")).strip()
             custom_case = body.get("custom_case")
@@ -1648,7 +2235,7 @@ class InterrogationHandler(BaseHTTPRequestHandler):
                 key_ids = [ev["id"] for ev in evs if ev.get("is_key")]
                 self._send_json(200, {"ok": True, "truth": truth, "key_evidence_ids": key_ids})
                 return
-            case_data = CASES_BY_ID.get(case_id)
+            case_data = lookup_case(case_id)
             if not case_data:
                 self._send_json(404, {"ok": False, "error": "未找到对应的案件档案。"})
                 return
@@ -1661,6 +2248,7 @@ class InterrogationHandler(BaseHTTPRequestHandler):
             tactic = str(body.get("tactic", "normal")).strip()
             if tactic not in ("normal", "slam_table", "offer_coffee", "fake_confession"):
                 tactic = "normal"
+            difficulty = str(body.get("difficulty", "normal")).strip()
             evidence_id = body.get("evidence_id")
             evidence_id = str(evidence_id).strip() if evidence_id else None
             wiretap = bool(body.get("wiretap", False))
@@ -1696,14 +2284,14 @@ class InterrogationHandler(BaseHTTPRequestHandler):
                     "evidences": evs,
                 }
             else:
-                case_data = CASES_BY_ID.get(case_id)
+                case_data = lookup_case(case_id)
                 if not case_data:
                     self._send_json(404, {"ok": False, "error": "未找到该案件，请重新选择案件。"})
                     return
 
             try:
                 turn = clamp(int(body.get("turn", 1)), 1, 20)
-                max_turns = clamp(int(body.get("max_turns", DEFAULT_MAX_TURNS)), 1, 20)
+                max_turns = clamp(int(body.get("max_turns", 4 if difficulty == "hardcore" else DEFAULT_MAX_TURNS)), 1, 20)
                 current_breakdown = clamp(int(body.get("current_breakdown", 0)), 0, 100)
                 current_pressure = clamp(int(body.get("current_pressure", 0)), 0, 100)
                 current_heart_rate = clamp(int(body.get("current_heart_rate", 76)), 60, 185)
@@ -1731,6 +2319,23 @@ class InterrogationHandler(BaseHTTPRequestHandler):
                     history, ev_info, used_evidences, wiretap, body.get("api_config")
                 )
 
+            if res.get("ok") and difficulty == "hardcore" and res.get("pressure_delta", 0) > 0:
+                scaled_pd = int(round(res["pressure_delta"] * 1.25))
+                new_pr = clamp(current_pressure + scaled_pd, 0, 100)
+                res["pressure_delta"] = scaled_pd
+                res["pressure"] = new_pr
+                if not res.get("confessed") and new_pr >= 100:
+                    res["lawyer_called"] = True
+                    res["outcome"] = "lawyer"
+                    res["event_type"] = "lawyer_called"
+                    res["event_banner"] = "⚖️ 硬核警戒爆表！律师介入！"
+                    if mode == "demo" and case_data.get("lawyer_reply"):
+                        res["reply"] = case_data["lawyer_reply"]
+                    if mode == "demo" and case_data.get("lawyer_os"):
+                        res["inner_os"] = case_data["lawyer_os"]
+                    res["case_truth"] = case_data.get("truth", "嫌疑人已结案。")
+                    res["key_evidence_ids"] = [ev["id"] for ev in case_data.get("evidences", []) if ev.get("is_key")]
+
             self._send_json(200 if res.get("ok") else 400, res)
             return
 
@@ -1738,7 +2343,7 @@ class InterrogationHandler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AI 审讯室 v2.0 本地服务（零依赖 Python 3.12）")
+    parser = argparse.ArgumentParser(description="AI 审讯室 v4.0 本地服务（零依赖 Python 3.12）")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8788")), help="端口（默认 8788）")
     args = parser.parse_args()

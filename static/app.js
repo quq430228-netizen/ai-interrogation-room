@@ -1,7 +1,8 @@
 "use strict";
 
 const API_STORAGE_KEY = "ai_interrogation_api_v1";
-const RECORDS_STORAGE_KEY = "ai_interrogation_records_v3";
+const RECORDS_STORAGE_KEY = "ai_interrogation_records_v4";
+const OLD_RECORDS_KEY = "ai_interrogation_records_v3";
 const RANK_ORDER = { S: 5, A: 4, B: 3, C: 2, F: 1 };
 const TACTIC_LABELS = {
   normal: "💬 常规盘问",
@@ -12,10 +13,13 @@ const TACTIC_LABELS = {
 
 const state = {
   mode: "demo",
+  difficulty: "normal", // normal | hardcore
   maxTurns: 6,
   cases: [],
   currentCaseId: "intern_db",
   customCase: null,
+  blindboxCase: null,
+  selectedTheme: "workplace",
   turn: 0,
   breakdown: 0,
   pressure: 0,
@@ -77,6 +81,9 @@ const SoundEngine = {
   playSend() {
     this.tone(500, 0.06, "triangle", 0.05, 0);
     this.tone(660, 0.07, "triangle", 0.04, 0.05);
+  },
+  playCardSelect() {
+    this.tone(760, 0.045, "triangle", 0.04, 0);
   },
   playHeartbeat(bpm) {
     const g = bpm >= 140 ? 0.12 : 0.06;
@@ -208,11 +215,16 @@ function renderPortraitSVG() {
   chip.className = `emotion-chip ${moodMeta[mood][1]}`;
 
   const cid = state.currentCaseId;
-  const jacket = cid === "starship_android" ? "#1e3a5f" : cid === "manor_butler" ? "#1f2937" : cid === "studio_ai_render" ? "#3b2f4a" : "#1e293b";
-  const skin = cid === "starship_android" ? "#dbe7f5" : "#f1c7a6";
+  const jacket = cid === "starship_android" ? "#1e3a5f"
+    : cid === "manor_butler" ? "#1f2937"
+    : cid === "studio_ai_render" ? "#3b2f4a"
+    : cid === "livestream_anchor" ? "#3f1d2e"
+    : cid === "manor_will" ? "#2e1a47"
+    : "#1e293b";
+  const skin = cid === "starship_android" ? "#dbe7f5" : cid === "manor_will" ? "#fbe5d6" : "#f1c7a6";
   const hair = cid === "manor_butler" ? "#cbd5e1" : cid === "studio_ai_render" ? "#27272a" : "#111827";
 
-  const pupilCls = mood === "panic" || mood === "broken" ? 'class="svg-pupil-shake"' : "";
+  const pupilCls = mood === "panic" || mood === "broken" ? 'class="svg-pupil-shake"' : 'class="svg-blink"';
   const headCls = mood === "panic" ? 'class="svg-head-shake"' : "";
 
   let browSvg = `<path d="M44 49 Q50 47 55 49" stroke="${hair}" stroke-width="2.4" fill="none"/><path d="M65 49 Q70 47 76 49" stroke="${hair}" stroke-width="2.4" fill="none"/>`;
@@ -260,6 +272,19 @@ function renderPortraitSVG() {
               <polygon points="68,96 60,101 68,106" fill="#dc2626"/>`;
   } else if (cid === "studio_ai_render") {
     accSvg = `<ellipse cx="60" cy="29" rx="27" ry="9" fill="#581c87" transform="rotate(-7 60 29)"/>`;
+  } else if (cid === "livestream_anchor") {
+    accSvg = `<circle cx="60" cy="56" r="34" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"/>
+              <path d="M35 55 C35 30, 85 30, 85 55" fill="none" stroke="#94a3b8" stroke-width="2.6"/>
+              <path d="M84 58 Q82 74 68 74" fill="none" stroke="#f43f5e" stroke-width="2.2"/>
+              <circle cx="67" cy="74" r="3" fill="#0f172a"/>`;
+  } else if (cid === "manor_will") {
+    accSvg = `<circle cx="48" cy="91" r="2.2" fill="#f8fafc"/><circle cx="54" cy="94" r="2.2" fill="#f8fafc"/>
+              <circle cx="60" cy="95" r="2.5" fill="#f8fafc"/><circle cx="66" cy="94" r="2.2" fill="#f8fafc"/>
+              <circle cx="72" cy="91" r="2.2" fill="#f8fafc"/>
+              <circle cx="37" cy="67" r="2.8" fill="#38bdf8"/><circle cx="83" cy="67" r="2.8" fill="#38bdf8"/>`;
+  } else if (cid && cid.startsWith("bb_")) {
+    accSvg = `<rect x="46" y="10" width="28" height="16" rx="4" fill="#7e22ce"/>
+              <text x="60" y="22" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">盲盒</text>`;
   }
 
   const sweatSvg = mood === "nervous" || mood === "panic"
@@ -307,21 +332,33 @@ function saveApiConfigToStorage() {
 }
 function loadRecords() {
   try {
-    const raw = localStorage.getItem(RECORDS_STORAGE_KEY);
+    const raw = localStorage.getItem(RECORDS_STORAGE_KEY) || localStorage.getItem(OLD_RECORDS_KEY);
     if (raw) state.records = JSON.parse(raw) || {};
   } catch { state.records = {}; }
 }
 function saveRecord(caseId, grade, turns) {
-  if (!caseId || caseId === "custom") return;
+  if (!caseId || caseId === "custom" || caseId.startsWith("bb_")) return;
   const prev = state.records[caseId];
+  const isHardcore = state.difficulty === "hardcore";
   const isBetter = !prev
     || (RANK_ORDER[grade] || 0) > (RANK_ORDER[prev.grade] || 0)
-    || ((RANK_ORDER[grade] || 0) === (RANK_ORDER[prev.grade] || 0) && turns < prev.turns);
+    || ((RANK_ORDER[grade] || 0) === (RANK_ORDER[prev.grade] || 0) && turns < prev.turns)
+    || (isHardcore && !prev.hardcore && ["S", "A", "B"].includes(grade));
   if (isBetter) {
-    state.records[caseId] = { grade, turns };
+    state.records[caseId] = { grade, turns, hardcore: Boolean(isHardcore || prev?.hardcore) };
     try { localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(state.records)); } catch {}
   }
   updateProgressUI();
+}
+function spawnFloatFx(text, kind = "dmg", offsetTop = 0) {
+  const layer = $("floatFxLayer");
+  if (!layer) return;
+  const el = document.createElement("div");
+  el.className = `float-fx ${kind}`;
+  el.style.top = `${50 + offsetTop}%`;
+  el.textContent = text;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 1300);
 }
 function updateProgressUI() {
   const badge = $("progressBadge");
@@ -330,14 +367,15 @@ function updateProgressUI() {
     const rec = state.records[c.id];
     return rec && ["S", "A", "B"].includes(rec.grade);
   }).length;
-  badge.textContent = `🏆 ${cleared}/${state.cases.length || 4}`;
+  badge.textContent = `🏆 ${cleared}/${state.cases.length || 6}`;
   const select = $("caseSelect");
   if (select && state.cases.length > 0) {
     Array.from(select.options).forEach((opt) => {
       const c = state.cases.find((x) => x.id === opt.value);
       if (c) {
         const rec = state.records[c.id];
-        opt.textContent = rec ? `[${rec.grade}] ${c.title}` : c.title;
+        const hc = rec?.hardcore ? "🔥" : "";
+        opt.textContent = rec ? `[${rec.grade}${hc}] ${c.title}` : c.title;
       }
     });
   }
@@ -345,6 +383,7 @@ function updateProgressUI() {
 
 function getCurrentCase() {
   if (state.currentCaseId === "custom" && state.customCase) return state.customCase;
+  if (state.blindboxCase && state.currentCaseId === state.blindboxCase.id) return state.blindboxCase;
   return state.cases.find((c) => c.id === state.currentCaseId) || state.cases[0];
 }
 
@@ -411,6 +450,20 @@ function updateTacticsUI() {
   wt.classList.toggle("armed", state.wiretapArmed);
   wt.disabled = state.ended || (state.tacticUses.wiretap <= 0 && !state.wiretapArmed);
 
+  // Live tactical timing indicator tags
+  const hs = $("hintSlam");
+  if (hs) {
+    const ready = state.heartRate >= 115 || Boolean(state.selectedEvidenceId);
+    hs.textContent = ready ? "有利" : "谨慎";
+    hs.className = `tactic-hint ${ready ? "ready" : "risky"}`;
+  }
+  const hb = $("hintBluff");
+  if (hb) {
+    const ready = state.heartRate >= 132 || state.breakdown >= 50 || Boolean(state.selectedEvidenceId);
+    hb.textContent = ready ? "可斩杀" : "高危";
+    hb.className = `tactic-hint ${ready ? "ready" : "risky"}`;
+  }
+
   // Attachment strip
   const bar = $("attachBar");
   const parts = [];
@@ -473,6 +526,7 @@ function renderEvidenceList() {
     card.querySelector(".ev-desc").textContent = ev.desc;
     card.addEventListener("click", () => {
       if (state.loading || state.ended) return;
+      SoundEngine.playCardSelect();
       state.selectedEvidenceId = armed ? null : ev.id;
       updateTacticsUI();
       renderEvidenceList();
@@ -734,8 +788,9 @@ function openRevealModal(truthText, keyEvIds = []) {
   }
 
   const peakEntry = state.history.reduce((best, h) => (!best || h.heart_rate > best.heart_rate ? h : best), null);
+  const hcTag = state.difficulty === "hardcore" ? " 🔥硬核模式" : "";
   const reportLines = [
-    `🕵️《AI 审讯室 v3.0》结案战报`,
+    `🕵️《AI 审讯室 v4.0》结案战报${hcTag}`,
     `案件：${c?.title || "自定义"}（${c?.suspect_name}）`,
     `结果：${$("revealTitle").textContent}`,
     `评级：${grade} 级 · ${rTitle}`,
@@ -747,9 +802,214 @@ function openRevealModal(truthText, keyEvIds = []) {
   state.lastReportText = reportLines.join("\n");
 
   $("revealModal").classList.remove("hidden");
+  drawHrChart();
+}
+
+function drawHrChart() {
+  const canvas = $("hrChartCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const pts = [76, ...state.history.map((x) => x.heart_rate)];
+  const padL = 36, padR = 18, padT = 14, padB = 22;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const minHr = 60, maxHr = 190;
+  const yOf = (v) => padT + (1 - (Math.max(minHr, Math.min(maxHr, v)) - minHr) / (maxHr - minHr)) * plotH;
+  const xOf = (i) => pts.length === 1 ? padL + plotW / 2 : padL + (i / (pts.length - 1)) * plotW;
+
+  // Grid & 145 BPM danger line
+  ctx.strokeStyle = "rgba(148,163,184,0.16)";
+  ctx.lineWidth = 1;
+  [80, 120, 160].forEach((v) => {
+    const y = yOf(v);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillStyle = "#64748b"; ctx.font = "10px monospace";
+    ctx.fillText(String(v), 6, y + 3);
+  });
+  const dangerY = yOf(145);
+  ctx.save();
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = "rgba(239,68,68,0.65)";
+  ctx.beginPath(); ctx.moveTo(padL, dangerY); ctx.lineTo(w - padR, dangerY); ctx.stroke();
+  ctx.restore();
+
+  // Area & line
+  const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
+  grad.addColorStop(0, "rgba(34,211,238,0.32)");
+  grad.addColorStop(1, "rgba(34,211,238,0.0)");
+  ctx.beginPath();
+  pts.forEach((v, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(v)) : ctx.lineTo(xOf(i), yOf(v))));
+  ctx.lineTo(xOf(pts.length - 1), h - padB);
+  ctx.lineTo(xOf(0), h - padB);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  pts.forEach((v, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(v)) : ctx.lineTo(xOf(i), yOf(v))));
+  ctx.stroke();
+
+  // Points & labels
+  pts.forEach((v, i) => {
+    const x = xOf(i), y = yOf(v);
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = v >= 145 ? "#ef4444" : v >= 115 ? "#f59e0b" : "#10b981";
+    ctx.fill();
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(i === 0 ? "开局" : `R${i}`, x, h - 6);
+    if (i > 0) ctx.fillText(String(v), x, y - 8);
+  });
+  ctx.textAlign = "left";
+}
+
+function wrapCanvasText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
+  const chars = Array.from(text || "");
+  let line = "";
+  let lines = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const test = line + chars[i];
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, y + lines * lineH);
+      line = chars[i];
+      lines += 1;
+      if (lines >= maxLines - 1) {
+        const rest = chars.slice(i).join("");
+        ctx.fillText(rest.length > 36 ? rest.slice(0, 35) + "…" : rest, x, y + lines * lineH);
+        return;
+      }
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, y + lines * lineH);
+}
+
+function exportReportPng() {
+  const c = getCurrentCase();
+  const [grade, , rTitle, rDesc] = computeRank();
+  const canvas = document.createElement("canvas");
+  canvas.width = 820;
+  canvas.height = 510;
+  const ctx = canvas.getContext("2d");
+
+  const bg = ctx.createLinearGradient(0, 0, 820, 510);
+  bg.addColorStop(0, "#0b1220");
+  bg.addColorStop(1, "#111827");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 820, 510);
+
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(14, 14, 792, 482);
+
+  // Header
+  ctx.fillStyle = "#22d3ee";
+  ctx.font = "bold 20px 'Microsoft YaHei UI', sans-serif";
+  ctx.fillText("🕵️ AI 审讯室 v4.0 · 结案归档战报", 36, 54);
+  if (state.difficulty === "hardcore") {
+    ctx.fillStyle = "#ef4444";
+    ctx.font = "bold 14px 'Microsoft YaHei UI', sans-serif";
+    ctx.fillText("🔥 硬核 4 轮模式", 670, 52);
+  }
+
+  // Rank stamp box
+  const stampColor = grade === "S" ? "#f59e0b" : grade === "A" ? "#06b6d4" : grade === "B" ? "#10b981" : grade === "F" ? "#ef4444" : "#64748b";
+  ctx.fillStyle = stampColor;
+  ctx.beginPath();
+  ctx.roundRect(36, 78, 92, 92, 16);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 56px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(grade, 82, 144);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 26px 'Microsoft YaHei UI', sans-serif";
+  ctx.fillText(rTitle, 150, 114);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "15px 'Microsoft YaHei UI', sans-serif";
+  ctx.fillText(`案件：${c?.title || "自定义"} · 嫌疑人：${c?.suspect_name || ""}`, 150, 142);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "14px 'Microsoft YaHei UI', sans-serif";
+  ctx.fillText(rDesc, 150, 168);
+
+  // 4 stat boxes
+  const stats = [
+    ["审讯轮次", `${state.turn}/${state.maxTurns}`],
+    ["真证命中", `${state.stats.evidenceHits}/${state.stats.evidenceAttempts}`],
+    ["遭反击", `${state.stats.backfires} 次`],
+    ["峰值心率", `${state.stats.peakHr} BPM`],
+  ];
+  stats.forEach(([label, val], idx) => {
+    const x = 36 + idx * 190;
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, 194, 174, 72, 10);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#64748b";
+    ctx.font = "13px 'Microsoft YaHei UI', sans-serif";
+    ctx.fillText(label, x + 16, 222);
+    ctx.fillStyle = "#22d3ee";
+    ctx.font = "bold 22px monospace";
+    ctx.fillText(val, x + 16, 252);
+  });
+
+  // Mini HR sparkline
+  ctx.fillStyle = "#070c16";
+  ctx.strokeStyle = "#243552";
+  ctx.beginPath();
+  ctx.roundRect(36, 286, 748, 82, 10);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "12px 'Microsoft YaHei UI', sans-serif";
+  ctx.fillText("测谎心率走势", 52, 306);
+  const pts = [76, ...state.history.map((h) => h.heart_rate)];
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  pts.forEach((v, i) => {
+    const px = 60 + (pts.length === 1 ? 350 : (i / (pts.length - 1)) * 700);
+    const py = 356 - ((Math.max(60, Math.min(190, v)) - 60) / 130) * 44;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // Inner OS quote box
+  const peakEntry = state.history.reduce((best, h) => (!best || h.heart_rate > best.heart_rate ? h : best), null);
+  const quote = peakEntry?.inner_os ? `“${peakEntry.inner_os}”` : "（本局未触发高心率内心 OS）";
+  ctx.fillStyle = "rgba(245,158,11,0.12)";
+  ctx.strokeStyle = "rgba(245,158,11,0.45)";
+  ctx.beginPath();
+  ctx.roundRect(36, 386, 748, 92, 10);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "bold 13px 'Microsoft YaHei UI', sans-serif";
+  ctx.fillText("🔓 最扎心真实内心 OS", 52, 412);
+  ctx.fillStyle = "#fde68a";
+  ctx.font = "15px 'Microsoft YaHei UI', sans-serif";
+  wrapCanvasText(ctx, quote, 52, 438, 712, 22, 2);
+
+  const link = document.createElement("a");
+  link.download = `AI审讯室_战报_${grade}级.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
 }
 
 function resetGame() {
+  state.maxTurns = state.difficulty === "hardcore" ? 4 : 6;
   state.turn = 0;
   state.breakdown = 0;
   state.pressure = 0;
@@ -864,6 +1124,7 @@ async function handleAsk(evt) {
 
   const payload = {
     mode: state.mode,
+    difficulty: state.difficulty,
     case_id: state.currentCaseId,
     question: displayQ,
     turn: nextTurn,
@@ -946,7 +1207,12 @@ async function handleAsk(evt) {
     updateMonitorUI();
     $("observerTip").textContent = data.interrogator_tip;
 
-    // Dramatic FX & SFX
+    // Dramatic FX, Floating Numbers & SFX
+    if (data.breakdown_delta > 0) spawnFloatFx(`+${data.breakdown_delta}% 破防`, "dmg", -6);
+    else if (data.breakdown_delta < 0) spawnFloatFx(`${data.breakdown_delta}% 反噬`, "heal", -6);
+    if (data.pressure_delta > 0) spawnFloatFx(`⚖️ +${data.pressure_delta}%`, "press", 14);
+    else if (data.pressure_delta < 0) spawnFloatFx(`⚖️ ${data.pressure_delta}%`, "heal", 14);
+
     const shell = $("appShell");
     if (data.event_banner) showFlashBanner(data.event_banner, data.event_type);
 
@@ -1099,7 +1365,78 @@ function bindEvents() {
   });
 
   $("btnCloseReveal").addEventListener("click", () => $("revealModal").classList.add("hidden"));
+  $("btnExportPng").addEventListener("click", exportReportPng);
   $("btnCopyReport").addEventListener("click", copyReport);
+
+  // 难度切换
+  $("btnDifficulty").addEventListener("click", () => {
+    state.difficulty = state.difficulty === "normal" ? "hardcore" : "normal";
+    const btn = $("btnDifficulty");
+    if (state.difficulty === "hardcore") {
+      btn.classList.add("hardcore");
+      btn.textContent = "🔥 硬核 4轮";
+    } else {
+      btn.classList.remove("hardcore");
+      btn.textContent = "普通 6轮";
+    }
+    resetGame();
+  });
+
+  // 盲盒新案弹窗
+  const openBlindbox = () => {
+    const hint = $("blindboxModeHint");
+    hint.textContent = state.mode === "demo"
+      ? "🎮 当前为离线演示模式：将抽取内置隐藏惊喜案件（含 3 真证 + 2 伪证）。切到 Edge / API 模式可由真 AI 现场编造无限新案！"
+      : "🤖 当前为真 AI 模式：将由大模型现场生成全新嫌疑人、真相和 5 件真假证物！";
+    $("blindboxStatus").classList.add("hidden");
+    $("blindboxModal").classList.remove("hidden");
+  };
+  $("btnBlindbox").addEventListener("click", openBlindbox);
+  $("btnCloseBlindbox").addEventListener("click", () => $("blindboxModal").classList.add("hidden"));
+  $("btnCancelBlindbox").addEventListener("click", () => $("blindboxModal").classList.add("hidden"));
+  document.querySelectorAll(".theme-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      document.querySelectorAll(".theme-card").forEach((c) => c.classList.remove("active"));
+      card.classList.add("active");
+      state.selectedTheme = card.dataset.theme;
+    });
+  });
+  $("btnGenerateCase").addEventListener("click", async () => {
+    const btn = $("btnGenerateCase");
+    const st = $("blindboxStatus");
+    btn.disabled = true;
+    btn.textContent = "正在生成案卷...";
+    st.className = "api-test-result pending";
+    st.textContent = state.mode === "demo" ? "🎲 正在从机密档案库随机抽取盲盒..." : "⏳ 正在请求真 AI 编造全新悬疑案卷（约 5~15 秒）...";
+    try {
+      const resp = await fetch("/api/generate-case", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: state.mode,
+          theme: state.selectedTheme,
+          api_config: state.mode === "api" ? state.apiConfig : undefined,
+        }),
+      });
+      const data = await resp.json();
+      if (!data.ok || !data.case) {
+        st.className = "api-test-result err";
+        st.textContent = `❌ ${data.error || "抽取盲盒失败"}`;
+        return;
+      }
+      state.blindboxCase = data.case;
+      state.currentCaseId = data.case.id;
+      $("blindboxModal").classList.add("hidden");
+      resetGame();
+      showFlashBanner("🎲 盲盒悬案已开封！", "coffee_tip");
+    } catch {
+      st.className = "api-test-result err";
+      st.textContent = "❌ 请求本地服务失败，请确认 server.py 仍在运行。";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🎲 抽取并立即开审";
+    }
+  });
   $("btnReplayCase").addEventListener("click", () => { $("revealModal").classList.add("hidden"); resetGame(); });
   $("btnNextCase").addEventListener("click", () => {
     $("revealModal").classList.add("hidden");

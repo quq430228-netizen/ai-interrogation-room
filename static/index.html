@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI 审讯室 v3.0 · 战术心理博弈终端</title>
+  <title>AI 审讯室 v4.0 · 旗舰战术心理博弈终端</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
       <div class="brand">
         <span class="brand-icon">🕵️</span>
         <div class="brand-text">
-          <h1>AI 审讯室 <span class="ver-pill">v3.0</span></h1>
+          <h1>AI 审讯室 <span class="ver-pill">v4.0</span></h1>
           <span class="brand-sub">TACTICAL INTERROGATION · 证物打脸 × 红白脸博弈</span>
         </div>
       </div>
@@ -27,7 +27,9 @@
       <div id="modeBadge" class="mode-badge demo">演示剧本（非真 AI）</div>
 
       <div class="topbar-actions">
-        <span id="progressBadge" class="progress-badge" title="已攻破的内置案件数">🏆 0/4</span>
+        <span id="progressBadge" class="progress-badge" title="已攻破的内置案件数">🏆 0/6</span>
+        <button id="btnDifficulty" class="icon-btn diff-btn" title="切换普通 6 轮 / 硬核 4 轮（压力惩罚 ×1.25）">普通 6轮</button>
+        <button id="btnBlindbox" class="icon-btn blindbox-btn" title="抽取全新主题盲盒悬案">🎲 盲盒新案</button>
         <select id="caseSelect" class="case-select" aria-label="选择案件"></select>
         <button id="btnHelp" class="icon-btn" title="查看玩法与快捷键">📖 玩法</button>
         <button id="btnApiSettings" class="icon-btn" title="配置自定义 API Key">⚙️ API</button>
@@ -44,6 +46,7 @@
           <div class="portrait-stage" id="portraitStage">
             <div class="siren-light left"></div>
             <div class="siren-light right"></div>
+            <div id="floatFxLayer" class="float-fx-layer"></div>
             <div id="portraitSvgBox" class="portrait-svg-box"></div>
             <span id="emotionChip" class="emotion-chip calm">神态：从容嘴硬</span>
             <div class="turn-overlay">
@@ -125,13 +128,13 @@
             💬 常规盘问
           </button>
           <button type="button" class="tactic-btn" data-tactic="slam_table" title="心率≥115或配真证物时伤害×1.35；镇定时反噬并涨压力！">
-            🔨 猛拍桌子 <span class="use-count" id="useSlam">2</span>
+            🔨 猛拍桌子 <span class="tactic-hint risky" id="hintSlam">谨慎</span> <span class="use-count" id="useSlam">2</span>
           </button>
           <button type="button" class="tactic-btn" data-tactic="offer_coffee" title="降低压力25%，套出下一件关键证物线索">
             ☕ 递热咖啡 <span class="use-count" id="useCoffee">2</span>
           </button>
           <button type="button" class="tactic-btn" data-tactic="fake_confession" title="心率≥132或破防≥50时暴击+32%；冷静时穿帮重伤！">
-            📄 伪造认罪书 <span class="use-count" id="useBluff">1</span>
+            📄 伪造认罪书 <span class="tactic-hint risky" id="hintBluff">高危</span> <span class="use-count" id="useBluff">1</span>
           </button>
           <button type="button" class="wiretap-btn" id="btnWiretap" title="独立道具：本轮当场偷看嫌疑人真实内心 OS！">
             🎧 窃听耳机 <span class="use-count" id="useWiretap">1</span>
@@ -197,6 +200,14 @@
           </div>
         </div>
 
+        <div class="hr-chart-wrap">
+          <div class="hr-chart-head">
+            <span>📈 本局测谎心率曲线</span>
+            <span class="hr-chart-legend">红虚线：145 BPM 慌乱警戒线</span>
+          </div>
+          <canvas id="hrChartCanvas" width="680" height="106"></canvas>
+        </div>
+
         <div class="truth-box">
           <div class="truth-label">📂 完整案情真相（已标出真证物）</div>
           <p id="revealTruth"></p>
@@ -207,7 +218,8 @@
         <div id="revealTimeline" class="reveal-timeline"></div>
       </div>
       <div class="modal-footer">
-        <button id="btnCopyReport" type="button" class="ghost-btn">📋 复制结案战报</button>
+        <button id="btnExportPng" type="button" class="ghost-btn">🖼️ 导出战报 PNG</button>
+        <button id="btnCopyReport" type="button" class="ghost-btn">📋 复制文字战报</button>
         <button id="btnNextCase" type="button" class="primary-btn">审讯下一案</button>
         <button id="btnReplayCase" type="button" class="ghost-btn">再审一局</button>
       </div>
@@ -290,19 +302,43 @@
     </div>
   </div>
 
+  <!-- 盲盒新案生成弹窗 -->
+  <div id="blindboxModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box settings-box">
+      <div class="modal-header">
+        <h2>🎲 抽取全新盲盒悬案</h2>
+        <button id="btnCloseBlindbox" class="close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="blindboxModeHint" class="privacy-note">🎮 当前为离线演示模式：将抽取内置隐藏惊喜案件（含 3 真证 + 2 伪证）。切换 Edge / API 模式可让真 AI 现场编造无限新案！</p>
+        <div class="theme-grid" id="themeGrid">
+          <button type="button" class="theme-card active" data-theme="workplace">💼 <strong>职场甩锅</strong><span>下午茶、加班、背锅大戏</span></button>
+          <button type="button" class="theme-card" data-theme="campus">🎓 <strong>校园抓马</strong><span>宿舍、答辩 PPT、社团疑云</span></button>
+          <button type="button" class="theme-card" data-theme="scifi">🚀 <strong>科幻悬疑</strong><span>空间站、主脑、异星迷案</span></button>
+          <button type="button" class="theme-card" data-theme="manor">🏰 <strong>豪门密室</strong><span>古董拍卖、遗嘱、庄园秘密</span></button>
+        </div>
+        <div id="blindboxStatus" class="api-test-result hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelBlindbox" type="button" class="ghost-btn">取消</button>
+        <button id="btnGenerateCase" type="button" class="primary-btn">🎲 抽取并立即开审</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 玩法指南弹窗 -->
   <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box settings-box">
       <div class="modal-header">
-        <h2>📖 审讯室 v3.0 玩法与快捷键</h2>
+        <h2>📖 审讯室 v4.0 玩法与快捷键</h2>
         <button id="btnCloseHelp" class="close-btn" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body">
         <ul class="help-list">
-          <li><strong>🗂️ 拍证打脸：</strong>右侧 5 件证物混有 2 件干扰伪证。拍中真证暴击降压，拍错伪证会被嘲讽回血并暴涨压力警戒。</li>
-          <li><strong>🃏 红白脸战术：</strong>心率 ≥ 115 或配真证时<strong>猛拍桌子</strong>伤害 ×1.35；<strong>递热咖啡</strong>立降 25% 压力并套出真证线索；<strong>伪造认罪书</strong>适合心率 ≥ 132 / 破防 ≥ 50 时一击必杀。</li>
-          <li><strong>🎧 窃听耳机：</strong>每局 1 次，挂载后本轮当场偷看嫌疑人隐藏的真实内心 OS。</li>
-          <li><strong>⚖️ 呼叫律师：</strong>盲目拍桌、拍错伪证或敷衍短提问会推高警戒槽，顶满 100% 嫌犯直接喊律师强制终止（F 级）。</li>
+          <li><strong>🗂️ 随机洗牌证物袋：</strong>每局 5 件证物（3 真证 + 2 伪证）<strong>随机洗牌</strong>。拍中真证暴击降压，拍错伪证会被嘲讽回血并暴涨压力警戒。</li>
+          <li><strong>🃏 战术时机提示灯：</strong>拍桌和诈供按钮内置动态标签（<code>有利/谨慎</code>、<code>可斩杀/高危</code>），配合心率与真证使用威力爆表。</li>
+          <li><strong>🔥 硬核 4 轮模式：</strong>顶部一键切换，仅 <strong>4 轮机会</strong>且所有压力惩罚 <strong>×1.25</strong>，通关战报附带硬核徽章。</li>
+          <li><strong>🎲 盲盒新案 & PNG 战报卡：</strong>4 大题材一键抽新案（真 AI 模式无限生成）；结案可查看<strong>心率走势曲线</strong>并导出精美 <strong>PNG 战报图</strong>。</li>
           <li><strong>⌨️ 快捷键：</strong><code>Alt+1</code> 常规 / <code>Alt+2</code> 拍桌 / <code>Alt+3</code> 咖啡 / <code>Alt+4</code> 诈供 / <code>Alt+W</code> 窃听 / <code>Esc</code> 关闭弹窗。</li>
         </ul>
       </div>
